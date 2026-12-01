@@ -211,7 +211,7 @@
     "baseSongId": "adoradle",
     "sedeId": "sede-palestina",
     "customTitle": "¡Adoradle! (Sede Palestina (Caldas))",
-    "customKey": "D",
+    "customKey": "E",
     "customSections": [
       {
         "id": "sec_1_verse",
@@ -263,7 +263,7 @@
         ]
       }
     ],
-    "updatedAt": "2026-12-01T15:39:00.644Z",
+    "updatedAt": "2026-12-01T15:39:54.595Z",
     "syncSource": "remote"
   }
 ]
