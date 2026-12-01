@@ -43,7 +43,7 @@ const FONT_CLASSES: Record<FontSize, { lyric: string; chord: string }> = {
   '2xl': { lyric: 'text-xl sm:text-2xl', chord: 'text-lg sm:text-xl' }
 };
 
-export const MusicianView: React.FC<MusicianViewProps> = ({
+export const MusicianView = React.memo<MusicianViewProps>(({
   song,
   expectedKey,
   setlistNav,
@@ -260,4 +260,4 @@ export const MusicianView: React.FC<MusicianViewProps> = ({
       <ReportChangesButton onClick={onReportCorrection} />
     </div>
   );
-};
+});

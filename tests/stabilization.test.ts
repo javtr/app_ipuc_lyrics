@@ -11,20 +11,24 @@ import {
 import { parseTextToSections } from '../src/services/chordSerializer';
 import {
   CATALOG_PAGE_SIZE,
+  NOTE_SETLIST_SONG_ID,
   buildIndexedCatalog,
   buildOverrideTitle,
   filterAndSortSongsByTitle,
   filterIndexedCatalog,
+  findAdjacentSongIndexInSetlist,
   generateUniqueSongSlug,
   getSongInitialLetter,
   getSongOpeningLine,
   groupEntriesAlphabetically,
   hasChordAnnotations,
+  isSetlistNoteItem,
   matchesSongTitleOrLyrics,
   normalizeSearchText,
   paginateCatalogItems,
   restoreChordsInEditedSections
 } from '../src/services/songEditorHelper';
+import { buildSetlistImageRows } from '../src/services/setlistImageService';
 import { resolveSongForDisplay, isSongVisibleInSede } from '../src/services/songResolver';
 import { compressSetlist, copyTextToClipboard, decompressSetlist } from '../src/services/urlSharing';
 import { importBackupFromJson } from '../src/services/backupService';
@@ -252,7 +256,7 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
     };
     const sedes: SedeProfile[] = [
       { id: 'general', name: 'Catálogo General' },
-      { id: 'sede-palestina', name: 'Sede Palestina (Caldas)' }
+      { id: 'sede-palestina', name: 'Sede Palestina' }
     ];
 
     const html = renderToStaticMarkup(
@@ -267,7 +271,7 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
       })
     );
 
-    expect(html).toContain('Sede Palestina (Caldas)');
+    expect(html).toContain('Sede Palestina');
     expect(html).toContain('Sin descargar');
     expect(html).not.toContain('slate-850');
   });
@@ -470,7 +474,7 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
         isOpen: true,
         initialSong: baseSong,
         activeSedeId: 'sede-palestina',
-        activeSedeLabel: 'Sede Palestina (Caldas)',
+        activeSedeLabel: 'Sede Palestina',
         isMusicianMode: true,
         hasLocalOverride: true,
         onClose: vi.fn(),
@@ -686,7 +690,9 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
       })
     );
 
-    expect(setlistHtml).toContain('Buscar por título entre 5 canción(es)...');
+    expect(setlistHtml).toContain('Buscar por título o parte de la letra...');
+    expect(setlistHtml).toContain('aria-label="Índice alfabético de canciones"');
+    expect(setlistHtml).toContain('aria-label="Ver canciones favoritas"');
     expect(setlistHtml).toContain('Cuan Bello es el Señor');
     expect(setlistHtml).toContain('¡Alabadle!');
     expect(setlistHtml).not.toContain('<select');
@@ -706,7 +712,8 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
         onSetlistsUpdated: vi.fn()
       })
     );
-    expect(manyHtml).toContain('Mostrando 30 de 35 canciones');
+    expect(manyHtml).toContain('Pág. 1 de 2');
+    expect(manyHtml).toContain('1–30 de 35');
   });
 
   it('[UX7] buildIndexedCatalog precalcula índice veloz, prioriza título y pagina de 30 en 30 canciones', () => {
@@ -831,5 +838,181 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
     expect(favDialogHtml).toContain('Agregar canción a favoritos');
     expect(favDialogHtml).toContain('Aceptar');
     expect(favDialogHtml).toContain('Cancelar');
+  });
+
+  it('[UX10-Repertorios] SetlistManager soporta Compartir Imagen, notas desplazables, tarjetas de 2 filas sin ampliar y buscador con favoritas + A-Z', () => {
+    const secondSong: BaseSong = {
+      ...baseSong,
+      id: 'song-2',
+      title: 'Alabaré',
+      originalKey: 'C'
+    };
+
+    const mixedSetlist: Setlist = {
+      id: 'setlist_ux10',
+      name: 'Culto Domingo',
+      date: '2026-12-01',
+      sedeId: 'general',
+      items: [
+        { type: 'song', songId: baseSong.id, key: 'G', order: 1 },
+        { type: 'note', songId: NOTE_SETLIST_SONG_ID, key: '', order: 2, notes: 'Oración de apertura' },
+        { type: 'song', songId: secondSong.id, key: 'C', order: 3 }
+      ],
+      createdAt: '2026-12-01T10:00:00.000Z'
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(SetlistManager, {
+        songs: [baseSong, secondSong],
+        activeSedeId: 'general',
+        savedSetlists: [mixedSetlist],
+        isMusicianMode: true,
+        favoriteIds: new Set([baseSong.id]),
+        onSelectSong: vi.fn(),
+        onSetlistsUpdated: vi.fn()
+      })
+    );
+
+    // 1. Botón Compartir Imagen presente junto a Copiar Enlace y WhatsApp
+    expect(html).toContain('Copiar Enlace');
+    expect(html).toContain('Compartir Imagen');
+    expect(html).toContain('Compartir por WhatsApp');
+
+    // 2. Barra de selección de tono previa eliminada
+    expect(html).not.toContain('Seleccionada:');
+    expect(html).not.toContain('placeholder="Tono"');
+
+    // 3. Buscador idéntico al de Canciones con Estrella de Favoritas a la izquierda de A y barra A-Z
+    expect(html).toContain('Buscar por título o parte de la letra...');
+    expect(html).toContain('Ver favoritas (1)');
+
+    // 4. Tarjetas en 2 filas sin ExternalLink; notas sin etiqueta "Nota", sin numeración y con icono Editar nota
+    expect(html).not.toContain('lucide-external-link');
+    expect(html).not.toContain('>Nota<');
+    expect(html).toContain('Oración de apertura');
+    expect(html).toContain('Agregar Nota al Culto');
+    expect(html).toContain('aria-label="Editar nota"');
+    expect(html).toContain('aria-label="Subir en el orden"');
+    expect(html).toContain('aria-label="Bajar en el orden"');
+    expect(html).toContain('aria-label="Eliminar del repertorio"');
+    // Solo las canciones se numeran (1 y 2), la nota intermedia no ocupa número
+    expect(html).toContain('Orden del Servicio (2 canciones, 1 nota)');
+    const songBadgePrefix = 'rounded-full bg-slate-900 text-xs font-bold text-slate-400 shrink-0">';
+    expect(html).toContain(`${songBadgePrefix}1</span>`);
+    expect(html).toContain(`${songBadgePrefix}2</span>`);
+    expect(html).not.toContain(`${songBadgePrefix}3</span>`);
+
+    // 5. Filas de imagen incluyen tono incluso en Modo Lector y numeran solo canciones
+    const imageRowsReaderMode = buildSetlistImageRows({
+      setlist: mixedSetlist,
+      songs: [baseSong, secondSong],
+      isMusicianMode: false
+    });
+    expect(imageRowsReaderMode).toEqual([
+      { kind: 'song', songNumber: 1, text: 'Sublime Gracia', keyLabel: 'G' },
+      { kind: 'note', text: 'Oración de apertura' },
+      { kind: 'song', songNumber: 2, text: 'Alabaré', keyLabel: 'C' }
+    ]);
+
+    // 6. Roundtrip de URL preserva notas y salto de notas en navegación < / >
+    const compressed = compressSetlist(mixedSetlist);
+    const decompressed = decompressSetlist(compressed);
+    expect(decompressed).not.toBeNull();
+    expect(decompressed!.items).toHaveLength(3);
+    expect(isSetlistNoteItem(decompressed!.items[1])).toBe(true);
+    expect(decompressed!.items[1].notes).toBe('Oración de apertura');
+
+    expect(findAdjacentSongIndexInSetlist(mixedSetlist.items, 0, 1)).toBe(2);
+    expect(findAdjacentSongIndexInSetlist(mixedSetlist.items, 2, -1)).toBe(0);
+    expect(findAdjacentSongIndexInSetlist(mixedSetlist.items, 0, -1)).toBe(-1);
+  });
+
+  it('[V1-Versiones] ediciones de título y tono en una sede se reflejan en Cancionero, Repertorios e Imagen, y se ocultan en General', () => {
+    const palOverride: SedeSongOverride = {
+      id: 'sublime-gracia_sede-palestina',
+      baseSongId: baseSong.id,
+      sedeId: 'sede-palestina',
+      customTitle: 'Águila Renovada (Palestina)',
+      customKey: 'D',
+      updatedAt: '2026-12-01T12:00:00.000Z',
+      syncSource: 'local'
+    };
+
+    // 1. buildIndexedCatalog ordena, agrupa por letra e indexa el título editado en la sede
+    const palCatalog = buildIndexedCatalog([baseSong], 'sede-palestina', [palOverride], 'Sede Palestina');
+    expect(palCatalog).toHaveLength(1);
+    expect(palCatalog[0].resolvedItem.title).toBe('Águila Renovada (Palestina)');
+    expect(palCatalog[0].resolvedItem.key).toBe('D');
+    expect(palCatalog[0].letter).toBe('A');
+
+    // En 'general' ningún cambio de sede es visible
+    const genCatalog = buildIndexedCatalog([baseSong], 'general', [palOverride], 'Catálogo General');
+    expect(genCatalog).toHaveLength(1);
+    expect(genCatalog[0].resolvedItem.title).toBe('Sublime Gracia');
+    expect(genCatalog[0].resolvedItem.key).toBe('G');
+    expect(genCatalog[0].letter).toBe('S');
+
+    // 2. Setlist creado previamente en 'general' con tono congelado 'G' usa versión viva de la sede activa
+    const legacySetlist: Setlist = {
+      id: 'setlist_versiones',
+      name: 'Culto Prueba Versiones',
+      date: '2026-12-01',
+      sedeId: 'general',
+      items: [{ type: 'song', songId: baseSong.id, key: 'G', order: 1 }],
+      createdAt: '2026-12-01T11:00:00.000Z'
+    };
+
+    const palHtml = renderToStaticMarkup(
+      React.createElement(SetlistManager, {
+        songs: [baseSong],
+        overrides: [palOverride],
+        activeSedeId: 'sede-palestina',
+        savedSetlists: [legacySetlist],
+        isMusicianMode: true,
+        onSelectSong: vi.fn(),
+        onSetlistsUpdated: vi.fn()
+      })
+    );
+    expect(palHtml).toContain('Águila Renovada (Palestina)');
+    expect(palHtml).toContain('>D<');
+    expect(palHtml).not.toContain('Sublime Gracia');
+
+    // Al volver a 'general', aunque el repertorio fuera de Palestina, no se muestran cambios de Palestina
+    const setlistFromPal: Setlist = { ...legacySetlist, sedeId: 'sede-palestina' };
+    const genHtml = renderToStaticMarkup(
+      React.createElement(SetlistManager, {
+        songs: [baseSong],
+        overrides: [palOverride],
+        activeSedeId: 'general',
+        savedSetlists: [setlistFromPal],
+        isMusicianMode: true,
+        onSelectSong: vi.fn(),
+        onSetlistsUpdated: vi.fn()
+      })
+    );
+    expect(genHtml).toContain('Sublime Gracia');
+    expect(genHtml).toContain('>G<');
+    expect(genHtml).not.toContain('Águila Renovada (Palestina)');
+
+    // 3. Imagen PNG prioriza la versión y tono resueltos de la sede activa sobre el item.key antiguo
+    const palImageRows = buildSetlistImageRows({
+      setlist: legacySetlist,
+      songs: [baseSong],
+      overrides: [palOverride],
+      targetSedeId: 'sede-palestina'
+    });
+    expect(palImageRows).toEqual([
+      { kind: 'song', songNumber: 1, text: 'Águila Renovada (Palestina)', keyLabel: 'D' }
+    ]);
+
+    const genImageRows = buildSetlistImageRows({
+      setlist: setlistFromPal,
+      songs: [baseSong],
+      overrides: [palOverride],
+      targetSedeId: 'general'
+    });
+    expect(genImageRows).toEqual([
+      { kind: 'song', songNumber: 1, text: 'Sublime Gracia', keyLabel: 'G' }
+    ]);
   });
 });

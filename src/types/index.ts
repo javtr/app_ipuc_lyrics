@@ -62,6 +62,9 @@ export interface DisplaySong {
 }
 
 export interface SetlistItem {
+  /** 'song' por defecto (compatible con registros previos sin campo type); 'note' para notas del culto. */
+  type?: 'song' | 'note';
+  /** ID de canción o '__note__' cuando type === 'note'. */
   songId: string;
   key: string;
   order: number;

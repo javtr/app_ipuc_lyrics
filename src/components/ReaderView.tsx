@@ -34,7 +34,7 @@ const READER_FONT_CLASSES: Record<ReaderFontSize, string> = {
   '2xl': 'text-3xl sm:text-4xl leading-tight font-semibold'
 };
 
-export const ReaderView: React.FC<ReaderViewProps> = ({
+export const ReaderView = React.memo<ReaderViewProps>(({
   song,
   setlistNav,
   isFavorite = false,
@@ -211,4 +211,4 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       <ReportChangesButton onClick={onReportCorrection} />
     </div>
   );
-};
+});

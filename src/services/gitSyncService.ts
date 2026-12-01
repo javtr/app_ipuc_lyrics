@@ -124,13 +124,20 @@ async function mergeRemoteRecords<T extends { id: string; updatedAt: string; syn
 
   let deletedCount = 0;
   if (pruningScopeFilter && typeof table.bulkDelete === 'function') {
+    const pruneGraceWindowMs = 10 * 60 * 1000;
+    const nowMs = Date.now();
     const idsToDelete = existingRecords
-      .filter(
-        local =>
-          pruningScopeFilter(local) &&
-          local.syncSource === 'remote' &&
-          !remoteIdSet.has(local.id)
-      )
+      .filter(local => {
+        if (!pruningScopeFilter(local) || local.syncSource !== 'remote' || remoteIdSet.has(local.id)) {
+          return false;
+        }
+        // Proteger registros recién sincronizados para que un caché CDN rezagado no los pode prematuramente
+        const localTime = Date.parse(local.updatedAt || '');
+        if (!Number.isNaN(localTime) && nowMs - localTime < pruneGraceWindowMs) {
+          return false;
+        }
+        return true;
+      })
       .map(local => local.id);
 
     if (idsToDelete.length > 0) {

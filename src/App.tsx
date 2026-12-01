@@ -17,21 +17,21 @@ import {
 } from 'lucide-react';
 import { db, initializeDatabase } from './db';
 import { AdminSession, BaseSong, SedeProfile, SyncStatus } from './types';
-import { resolveSongForDisplay, isSongVisibleInSede } from './services/songResolver';
+import { isSongVisibleInSede } from './services/songResolver';
 import { decompressSetlist } from './services/urlSharing';
 import { checkAndRequestStoragePersistence } from './services/backupService';
 import {
-  ALPHABET_LETTERS,
   CATALOG_PAGE_SIZE,
   buildIndexedCatalog,
+  computeCatalogAlphabetMeta,
   filterIndexedCatalog,
-  groupEntriesAlphabetically,
+  findAdjacentSongIndexInSetlist,
+  isSetlistNoteItem,
   paginateCatalogItems
 } from './services/songEditorHelper';
 import {
   getLastSyncAt,
   getStoredSedes,
-  isSedeSynced,
   syncCatalogAndSede,
   syncSedeFromGitHub
 } from './services/gitSyncService';
@@ -48,6 +48,7 @@ import { MusicianView } from './components/MusicianView';
 import { ProjectionView } from './components/ProjectionView';
 import { SetlistManager, SetlistSelectionContext } from './components/SetlistManager';
 import { SetlistNavProps } from './components/SetlistNavControls';
+import { CatalogAlphabetBar } from './components/CatalogAlphabetBar';
 import { CorrectionModal } from './components/CorrectionModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SongEditorModal } from './components/SongEditorModal';
@@ -63,8 +64,6 @@ export function App() {
   const [activeSedeId, setActiveSedeId] = useState<string>(() => {
     return localStorage.getItem(ACTIVE_SEDE_STORAGE_KEY) || 'general';
   });
-  const [songContextSedeId, setSongContextSedeId] = useState<string | null>(null);
-  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [selectedSetlistId, setSelectedSetlistId] = useState<string | null>(null);
   const [setlistNavContext, setSetlistNavContext] = useState<SetlistSelectionContext | null>(null);
   const [selectedSongId, setSelectedSongId] = useState<string>('sublime-gracia');
@@ -140,8 +139,6 @@ export function App() {
 
   const handleSelectSede = useCallback(async (nextSedeId: string) => {
     setActiveSedeId(nextSedeId);
-    setSongContextSedeId(null);
-    setSelectedItemKey(null);
     setSetlistNavContext(null);
     localStorage.setItem(ACTIVE_SEDE_STORAGE_KEY, nextSedeId);
     setSedesList(getStoredSedes(SEDES_LIST));
@@ -296,29 +293,22 @@ export function App() {
     [filteredCatalog, currentPage]
   );
 
-  const firstPageByLetter = useMemo(() => {
-    const map = new Map<string, number>();
-    filteredCatalog.forEach((item, idx) => {
-      if (!map.has(item.letter)) {
-        map.set(item.letter, Math.floor(idx / CATALOG_PAGE_SIZE) + 1);
-      }
-    });
-    return map;
-  }, [filteredCatalog]);
-
-  const groupedPageCatalog = useMemo(
-    () => groupEntriesAlphabetically(pageItems, item => item.song.title),
-    [pageItems]
+  const {
+    firstPageByLetter,
+    groupedPageCatalog,
+    pageLetters,
+    indexLetters
+  } = useMemo(
+    () =>
+      computeCatalogAlphabetMeta(
+        filteredCatalog,
+        pageItems,
+        item => item.letter,
+        item => item.resolvedItem.title,
+        CATALOG_PAGE_SIZE
+      ),
+    [filteredCatalog, pageItems]
   );
-
-  const pageLetters = useMemo(
-    () => new Set(groupedPageCatalog.map(g => g.letter)),
-    [groupedPageCatalog]
-  );
-
-  const indexLetters = firstPageByLetter.has('#')
-    ? [...ALPHABET_LETTERS, '#']
-    : ALPHABET_LETTERS;
 
   const handleJumpToLetter = (letter: string) => {
     const targetPage = firstPageByLetter.get(letter);
@@ -345,58 +335,77 @@ export function App() {
     catalogTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Resolución segura sin sustituciones silenciosas cuando una canción de repertorio falta offline
-  const effectiveSedeId = songContextSedeId || activeSedeId;
+  // La sede seleccionada en la app gobierna todas las vistas (Cancionero, Repertorios, Canción y Proyección)
+  const effectiveSedeId = activeSedeId;
   const canCreateInActiveSede = canSessionEditSede(adminSession, activeSedeId);
   const canEditDisplayedSong = canSessionEditSede(adminSession, effectiveSedeId);
-  const effectiveSedeProfile = sedesList.find(s => s.id === effectiveSedeId);
-  const effectiveSongs = songs.filter(song => isSongVisibleInSede(song, effectiveSedeId));
-  const foundSelectedSong = effectiveSongs.find(s => s.id === selectedSongId);
-  const isMissingRequestedSong = Boolean(isExplicitSongSelection && songs.length > 0 && !foundSelectedSong);
-  const activeBaseSong =
-    foundSelectedSong ||
-    (isExplicitSongSelection ? undefined : indexedCatalog[0]?.song);
+  const effectiveSedeProfile = currentSedeProfile;
 
-  const activeDisplaySong = activeBaseSong
-    ? resolveSongForDisplay(activeBaseSong, activeSedeId, overrides, {
-        expectedSedeId: effectiveSedeId,
-        isSedeSynced: isSedeSynced(effectiveSedeId),
-        sedeLabel: effectiveSedeProfile?.name || effectiveSedeId
-      })
-    : null;
+  const indexedCatalogMap = useMemo(
+    () => new Map(indexedCatalog.map(item => [item.song.id, item])),
+    [indexedCatalog]
+  );
 
-  const activeNavSetlist = setlistNavContext
-    ? setlists.find(s => s.id === setlistNavContext.setlistId)
-    : undefined;
+  const matchedCatalogItem = useMemo(() => {
+    if (indexedCatalogMap.has(selectedSongId)) {
+      return indexedCatalogMap.get(selectedSongId);
+    }
+    return isExplicitSongSelection ? undefined : indexedCatalog[0];
+  }, [indexedCatalogMap, indexedCatalog, selectedSongId, isExplicitSongSelection]);
+
+  const isMissingRequestedSong = Boolean(
+    isExplicitSongSelection && songs.length > 0 && !indexedCatalogMap.has(selectedSongId)
+  );
+  const activeBaseSong = matchedCatalogItem?.song;
+  const activeDisplaySong = matchedCatalogItem?.resolvedItem || null;
+
+  const activeNavSetlist = useMemo(
+    () => (setlistNavContext ? setlists.find(s => s.id === setlistNavContext.setlistId) : undefined),
+    [setlistNavContext, setlists]
+  );
 
   const navigateToSetlistIndex = (targetIndex: number) => {
     if (!activeNavSetlist) return;
     const targetItem = activeNavSetlist.items[targetIndex];
-    if (!targetItem) return;
+    if (!targetItem || isSetlistNoteItem(targetItem)) return;
     setSelectedSongId(targetItem.songId);
     setIsExplicitSongSelection(true);
-    setSongContextSedeId(activeNavSetlist.sedeId || null);
-    setSelectedItemKey(targetItem.key || null);
     setSetlistNavContext({ setlistId: activeNavSetlist.id, itemIndex: targetIndex });
     setMobileView('detail');
   };
 
-  const setlistNav: SetlistNavProps | undefined =
-    activeNavSetlist &&
-    setlistNavContext &&
-    setlistNavContext.itemIndex >= 0 &&
-    setlistNavContext.itemIndex < activeNavSetlist.items.length
-      ? {
-          canPrev: setlistNavContext.itemIndex > 0,
-          canNext: setlistNavContext.itemIndex < activeNavSetlist.items.length - 1,
-          onPrev: () => navigateToSetlistIndex(setlistNavContext.itemIndex - 1),
-          onNext: () => navigateToSetlistIndex(setlistNavContext.itemIndex + 1),
-          onReturnToSetlist: () => {
-            setSelectedSetlistId(activeNavSetlist.id);
-            setActiveTab('setlists');
+  const prevSetlistSongIndex =
+    activeNavSetlist && setlistNavContext
+      ? findAdjacentSongIndexInSetlist(activeNavSetlist.items, setlistNavContext.itemIndex, -1)
+      : -1;
+  const nextSetlistSongIndex =
+    activeNavSetlist && setlistNavContext
+      ? findAdjacentSongIndexInSetlist(activeNavSetlist.items, setlistNavContext.itemIndex, 1)
+      : -1;
+
+  const setlistNav: SetlistNavProps | undefined = useMemo(
+    () =>
+      activeNavSetlist &&
+      setlistNavContext &&
+      setlistNavContext.itemIndex >= 0 &&
+      setlistNavContext.itemIndex < activeNavSetlist.items.length
+        ? {
+            canPrev: prevSetlistSongIndex !== -1,
+            canNext: nextSetlistSongIndex !== -1,
+            onPrev: () => {
+              if (prevSetlistSongIndex !== -1) navigateToSetlistIndex(prevSetlistSongIndex);
+            },
+            onNext: () => {
+              if (nextSetlistSongIndex !== -1) navigateToSetlistIndex(nextSetlistSongIndex);
+            },
+            onReturnToSetlist: () => {
+              setSelectedSetlistId(activeNavSetlist.id);
+              setActiveTab('setlists');
+            }
           }
-        }
-      : undefined;
+        : undefined,
+    [activeNavSetlist, setlistNavContext, prevSetlistSongIndex, nextSetlistSongIndex]
+  );
 
   const openEditorForActiveSong = () => {
     if (!activeBaseSong || !activeDisplaySong) return;
@@ -432,9 +441,36 @@ export function App() {
     setIsEditorOpen(true);
   };
 
+  const syncSetlistKeysForSong = async (songId: string, nextKey: string, targetScopeSedeId: string) => {
+    const cleanKey = nextKey.trim();
+    if (!cleanKey) return;
+    const allSetlists = await db.setlists.toArray();
+    for (const setlist of allSetlists) {
+      const listSede = setlist.sedeId || 'general';
+      if (listSede !== targetScopeSedeId) continue;
+
+      let changed = false;
+      const updatedItems = setlist.items.map(item => {
+        if (!isSetlistNoteItem(item) && item.songId === songId && item.key !== cleanKey) {
+          changed = true;
+          return { ...item, key: cleanKey };
+        }
+        return item;
+      });
+
+      if (changed) {
+        await db.setlists.update(setlist.id, { items: updatedItems });
+      }
+    }
+  };
+
   const handleRestoreOverride = async (songId: string) => {
     if (!effectiveSedeId || effectiveSedeId === 'general') return;
     await db.overrides.delete(`${songId}_${effectiveSedeId}`);
+    const baseSong = await db.songs.get(songId);
+    if (baseSong) {
+      await syncSetlistKeysForSong(songId, baseSong.originalKey, effectiveSedeId);
+    }
     const res = await publishOrQueueChange({
       action: 'delete_override',
       targetSedeId: effectiveSedeId,
@@ -466,14 +502,39 @@ export function App() {
     if (res.authExpired) setAdminSession(null);
 
     setIsExplicitSongSelection(false);
-    setSongContextSedeId(null);
-    setSelectedItemKey(null);
     setSetlistNavContext(null);
     setSelectedSongId(
       indexedCatalog.find(item => item.song.id !== songId)?.song.id || 'sublime-gracia'
     );
     setMobileView('list');
   };
+
+  const handleOpenBackupModal = useCallback(() => {
+    setIsBackupModalOpen(true);
+  }, []);
+
+  const handleSetlistsUpdatedNoop = useCallback(() => {}, []);
+
+  const handleSelectSongFromSetlist = useCallback(
+    (
+      songId: string,
+      _sourceSedeId?: string,
+      _itemKey?: string,
+      setlistContext?: SetlistSelectionContext
+    ) => {
+      setSelectedSongId(songId);
+      setIsExplicitSongSelection(true);
+      if (setlistContext) {
+        setSelectedSetlistId(setlistContext.setlistId);
+        setSetlistNavContext(setlistContext);
+      } else {
+        setSetlistNavContext(null);
+      }
+      setActiveTab('catalog');
+      setMobileView('detail');
+    },
+    []
+  );
 
   return (
     <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
@@ -509,8 +570,6 @@ export function App() {
               <button
                 onClick={() => {
                   setActiveTab('catalog');
-                  setSongContextSedeId(null);
-                  setSelectedItemKey(null);
                   setSetlistNavContext(null);
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
@@ -581,8 +640,7 @@ export function App() {
 
       {/* Contenido Principal */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6">
-        {activeTab === 'catalog' ? (
-          <div className="lg:grid lg:grid-cols-12 lg:gap-6">
+        <div className={activeTab === 'catalog' ? 'lg:grid lg:grid-cols-12 lg:gap-6' : 'hidden'}>
             {/* Columna Izquierda: Catálogo y Búsqueda */}
             <div className={`space-y-3 sm:space-y-4 lg:col-span-4 ${
               mobileView === 'detail' ? 'hidden lg:block' : 'block'
@@ -623,62 +681,15 @@ export function App() {
 
               {/* Índice Alfabético Rápido con Acceso Directo a Favoritas a la izquierda de la A */}
               {(indexedCatalog.length > 0 || showFavoritesOnly) && (
-                <div
-                  aria-label="Índice alfabético de canciones"
-                  className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setShowFavoritesOnly(prev => !prev)}
-                    aria-pressed={showFavoritesOnly}
-                    aria-label={showFavoritesOnly ? 'Ver todas las canciones' : 'Ver canciones favoritas'}
-                    title={
-                      showFavoritesOnly
-                        ? 'Mostrando favoritas (toca para ver todas)'
-                        : `Ver favoritas (${favoriteIds.size})`
-                    }
-                    className={`w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border transition-colors ${
-                      showFavoritesOnly
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
-                        : favoriteIds.size > 0
-                          ? 'bg-slate-900 hover:bg-amber-950/60 text-amber-400 border-amber-700/50'
-                          : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
-                    }`}
-                  >
-                    <Star
-                      className={`w-3.5 h-3.5 ${
-                        showFavoritesOnly
-                          ? 'fill-slate-950 text-slate-950'
-                          : favoriteIds.size > 0
-                            ? 'fill-amber-400 text-amber-400'
-                            : ''
-                      }`}
-                    />
-                  </button>
-
-                  {indexLetters.map(letter => {
-                    const hasSongs = firstPageByLetter.has(letter);
-                    const isVisibleInCurrentPage = pageLetters.has(letter);
-                    return (
-                      <button
-                        key={letter}
-                        type="button"
-                        disabled={!hasSongs}
-                        onClick={() => handleJumpToLetter(letter)}
-                        title={hasSongs ? `Ir a la letra ${letter}` : `Sin canciones por ${letter}`}
-                        className={`w-6 h-6 rounded-lg text-[11px] font-bold shrink-0 flex items-center justify-center transition-colors ${
-                          isVisibleInCurrentPage
-                            ? 'bg-emerald-600 text-white border border-emerald-500 shadow-sm'
-                            : hasSongs
-                              ? 'bg-slate-900 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-slate-800'
-                              : 'text-slate-600/40 cursor-default'
-                        }`}
-                      >
-                        {letter}
-                      </button>
-                    );
-                  })}
-                </div>
+                <CatalogAlphabetBar
+                  showFavoritesOnly={showFavoritesOnly}
+                  onToggleFavorites={() => setShowFavoritesOnly(prev => !prev)}
+                  favoriteCount={favoriteIds.size}
+                  indexLetters={indexLetters}
+                  firstPageByLetter={firstPageByLetter}
+                  pageLetters={pageLetters}
+                  onJumpToLetter={handleJumpToLetter}
+                />
               )}
 
               {/* Lista de Canciones Paginada (máx. 30 por página) y Agrupada Alfabéticamente */}
@@ -716,8 +727,6 @@ export function App() {
                           onClick={() => {
                             setSelectedSongId(song.id);
                             setIsExplicitSongSelection(true);
-                            setSongContextSedeId(null);
-                            setSelectedItemKey(null);
                             setSetlistNavContext(null);
                             setMobileView('detail');
                           }}
@@ -735,7 +744,7 @@ export function App() {
                                   className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0"
                                 />
                               )}
-                              <h4 className="text-sm font-semibold truncate">{song.title}</h4>
+                              <h4 className="text-sm font-semibold truncate">{resolvedItem.title}</h4>
                               {showSedeBadge && (
                                 <span
                                   title="Versión o canción exclusiva de esta sede"
@@ -875,8 +884,6 @@ export function App() {
                     <button
                       onClick={() => {
                         setIsExplicitSongSelection(false);
-                        setSongContextSedeId(null);
-                        setSelectedItemKey(null);
                         setSetlistNavContext(null);
                         setMobileView('list');
                       }}
@@ -898,7 +905,6 @@ export function App() {
                 isMusicianMode ? (
                   <MusicianView
                     song={activeDisplaySong}
-                    expectedKey={selectedItemKey || undefined}
                     setlistNav={setlistNav}
                     isFavorite={Boolean(activeBaseSong && favoriteIds.has(activeBaseSong.id))}
                     onToggleFavorite={
@@ -952,8 +958,9 @@ export function App() {
               )}
             </div>
           </div>
-        ) : (
-          /* Vista de Repertorios */
+
+        {/* Vista de Repertorios (persistente en memoria para cambio instantáneo de pestaña) */}
+        <div className={activeTab === 'setlists' ? 'block' : 'hidden'}>
           <SetlistManager
             songs={songs}
             overrides={overrides}
@@ -961,26 +968,15 @@ export function App() {
             sedesList={sedesList}
             savedSetlists={setlists}
             isMusicianMode={isMusicianMode}
+            favoriteIds={favoriteIds}
+            precomputedCatalog={indexedCatalog}
             selectedSetlistId={selectedSetlistId}
             onSelectSetlistId={setSelectedSetlistId}
-            onOpenBackup={() => setIsBackupModalOpen(true)}
-            onSelectSong={(songId, sourceSedeId, itemKey, setlistContext) => {
-              setSelectedSongId(songId);
-              setIsExplicitSongSelection(true);
-              setSongContextSedeId(sourceSedeId || null);
-              setSelectedItemKey(itemKey || null);
-              if (setlistContext) {
-                setSelectedSetlistId(setlistContext.setlistId);
-                setSetlistNavContext(setlistContext);
-              } else {
-                setSetlistNavContext(null);
-              }
-              setActiveTab('catalog');
-              setMobileView('detail');
-            }}
-            onSetlistsUpdated={() => {}}
+            onOpenBackup={handleOpenBackupModal}
+            onSelectSong={handleSelectSongFromSetlist}
+            onSetlistsUpdated={handleSetlistsUpdatedNoop}
           />
-        )}
+        </div>
       </main>
 
       {/* Barra de Navegación Inferior Nativa para Móviles */}
@@ -989,8 +985,6 @@ export function App() {
         onSelectTab={tab => {
           setActiveTab(tab);
           if (tab === 'catalog') {
-            setSongContextSedeId(null);
-            setSelectedItemKey(null);
             setSetlistNavContext(null);
             setMobileView('list');
           }
@@ -1033,10 +1027,14 @@ export function App() {
           onSave={async (savedSong, meta) => {
             setSelectedSongId(savedSong.id);
             setIsExplicitSongSelection(true);
-            setSelectedItemKey(null);
             setMobileView('detail');
 
             if (meta?.override && effectiveSedeId !== 'general') {
+              await syncSetlistKeysForSong(
+                savedSong.id,
+                meta.override.customKey || savedSong.originalKey,
+                effectiveSedeId
+              );
               const res = await publishOrQueueChange({
                 action: 'upsert_override',
                 targetSedeId: effectiveSedeId,
@@ -1046,6 +1044,7 @@ export function App() {
             } else {
               const targetSedeId =
                 savedSong.sedeId && savedSong.sedeId !== 'general' ? savedSong.sedeId : 'general';
+              await syncSetlistKeysForSong(savedSong.id, savedSong.originalKey, targetSedeId);
               const res = await publishOrQueueChange({
                 action: 'upsert_song',
                 targetSedeId,

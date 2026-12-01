@@ -23,7 +23,7 @@ interface SedeSelectorProps {
 
 export const SEDES_LIST: SedeProfile[] = [
   { id: 'general', name: 'Catálogo General (Nacional)', shortName: 'General', isDefault: true },
-  { id: 'sede-palestina', name: 'Sede Palestina (Caldas)', shortName: 'Palestina' },
+  { id: 'sede-palestina', name: 'Sede Palestina', shortName: 'Palestina' },
   { id: 'sede-central', name: 'Sede Central', shortName: 'Central' }
 ];
 

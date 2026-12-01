@@ -1,4 +1,4 @@
-import { BaseSong, DisplaySong, SedeSongOverride, SongSection } from '../types';
+import { BaseSong, DisplaySong, SedeSongOverride, SetlistItem, SongSection } from '../types';
 import { getCleanLyrics } from './chordParser';
 import { isSongVisibleInSede, resolveSongForDisplay } from './songResolver';
 
@@ -169,13 +169,15 @@ export function getSongInitialLetter(title: string): string {
   return first >= 'A' && first <= 'Z' ? first : '#';
 }
 
+const ES_TITLE_COLLATOR = new Intl.Collator('es', { sensitivity: 'base' });
+
 /**
  * Compara títulos alfabéticamente en español ignorando signos iniciales de apertura.
  */
 export function compareSongTitlesEs(titleA: string, titleB: string): number {
   const cleanA = titleA.replace(/^[¡¿"'(\s]+/, '');
   const cleanB = titleB.replace(/^[¡¿"'(\s]+/, '');
-  return cleanA.localeCompare(cleanB, 'es', { sensitivity: 'base' });
+  return ES_TITLE_COLLATOR.compare(cleanA, cleanB);
 }
 
 export interface AlphabeticalGroup<T> {
@@ -251,6 +253,30 @@ export interface IndexedCatalogItem {
   normLyrics: string;
 }
 
+function extractSectionSummary(sections: SongSection[]): { openingLine: string; cleanLyrics: string } {
+  let openingLine = '';
+  const cleanLines: string[] = [];
+
+  for (const section of sections) {
+    for (const rawLine of section.lines) {
+      const cleaned = rawLine.includes('[')
+        ? stripChordsFromLine(rawLine)
+        : rawLine.replace(/\s+/g, ' ').trim();
+      if (cleaned.length > 0) {
+        if (!openingLine) {
+          openingLine = cleaned;
+        }
+        cleanLines.push(cleaned);
+      }
+    }
+  }
+
+  return {
+    openingLine,
+    cleanLyrics: cleanLines.join(' ')
+  };
+}
+
 /**
  * Pre-indexa en memoria las canciones visibles de la sede activa con título, letra limpia
  * y orden alfabético precalculados para filtrar en < 5 ms sin reprocesar ChordPro en cada tecla.
@@ -270,30 +296,30 @@ export function buildIndexedCatalog(
     }
   }
 
-  const visible = songs
-    .filter(song => isSongVisibleInSede(song, activeSedeId))
-    .sort((a, b) => compareSongTitlesEs(a.title, b.title));
+  const indexed: IndexedCatalogItem[] = [];
+  for (const song of songs) {
+    if (!isSongVisibleInSede(song, activeSedeId)) continue;
 
-  return visible.map(song => {
     const ov = sedeOverrideMap.get(song.id);
     const resolvedItem = ov
       ? resolveSongForDisplay(song, activeSedeId, [ov], { sedeLabel })
       : resolveSongForDisplay(song, activeSedeId, [], { sedeLabel });
 
-    const cleanLyrics = resolvedItem.sections
-      .flatMap(sec => getCleanLyrics(sec.lines))
-      .join(' ')
-      .replace(/\s+/g, ' ');
+    const { openingLine, cleanLyrics } = extractSectionSummary(resolvedItem.sections);
 
-    return {
+    indexed.push({
       song,
       resolvedItem,
-      letter: getSongInitialLetter(song.title),
-      openingLine: getSongOpeningLine(resolvedItem.sections),
+      letter: getSongInitialLetter(resolvedItem.title),
+      openingLine,
       normTitle: normalizeSearchText(`${song.title} ${resolvedItem.title}`).replace(/\s+/g, ' '),
       normLyrics: normalizeSearchText(cleanLyrics).replace(/\s+/g, ' ')
-    };
-  });
+    });
+  }
+
+  return indexed.sort((a, b) =>
+    compareSongTitlesEs(a.resolvedItem.title, b.resolvedItem.title)
+  );
 }
 
 /**
@@ -347,5 +373,69 @@ export function paginateCatalogItems<T>(
     totalPages,
     startIndex,
     endIndex: startIndex + pageItems.length
+  };
+}
+
+export const NOTE_SETLIST_SONG_ID = '__note__';
+
+/**
+ * Indica si un elemento del repertorio corresponde a una nota libre del culto.
+ */
+export function isSetlistNoteItem(item: Pick<SetlistItem, 'type' | 'songId'>): boolean {
+  return item.type === 'note' || item.songId === NOTE_SETLIST_SONG_ID;
+}
+
+/**
+ * Busca el índice adyacente de canción dentro de un repertorio, omitiendo notas.
+ */
+export function findAdjacentSongIndexInSetlist(
+  items: Pick<SetlistItem, 'type' | 'songId'>[],
+  fromIndex: number,
+  direction: -1 | 1
+): number {
+  let cursor = fromIndex + direction;
+  while (cursor >= 0 && cursor < items.length) {
+    if (!isSetlistNoteItem(items[cursor])) {
+      return cursor;
+    }
+    cursor += direction;
+  }
+  return -1;
+}
+
+/**
+ * Calcula mapa de primera página por letra, grupos alfabéticos de la página visible y letras activas.
+ */
+export function computeCatalogAlphabetMeta<T>(
+  filteredItems: T[],
+  pageItems: T[],
+  getLetter: (item: T) => string,
+  getTitle: (item: T) => string,
+  pageSize: number = CATALOG_PAGE_SIZE
+): {
+  firstPageByLetter: Map<string, number>;
+  groupedPageCatalog: AlphabeticalGroup<T>[];
+  pageLetters: Set<string>;
+  indexLetters: string[];
+} {
+  const firstPageByLetter = new Map<string, number>();
+  filteredItems.forEach((item, idx) => {
+    const letter = getLetter(item);
+    if (!firstPageByLetter.has(letter)) {
+      firstPageByLetter.set(letter, Math.floor(idx / pageSize) + 1);
+    }
+  });
+
+  const groupedPageCatalog = groupEntriesAlphabetically(pageItems, getTitle);
+  const pageLetters = new Set(groupedPageCatalog.map(group => group.letter));
+  const indexLetters = firstPageByLetter.has('#')
+    ? [...ALPHABET_LETTERS, '#']
+    : ALPHABET_LETTERS;
+
+  return {
+    firstPageByLetter,
+    groupedPageCatalog,
+    pageLetters,
+    indexLetters
   };
 }

@@ -186,4 +186,38 @@ describe('gitConfig y gitSyncService (Etapa A)', () => {
     });
     expect(resolvedSynced.fallbackNotice).toBeUndefined();
   });
+
+  it('debe proteger overrides recién sincronizados contra poda prematura ante caché CDN rezagado', async () => {
+    const recentOverride: SedeSongOverride = {
+      ...remoteOverride,
+      id: 'nuevo-canto_sede-palestina',
+      baseSongId: 'nuevo-canto',
+      updatedAt: new Date().toISOString(),
+      syncSource: 'remote'
+    };
+    const oldRemovedOverride: SedeSongOverride = {
+      ...remoteOverride,
+      id: 'canto-borrado_sede-palestina',
+      baseSongId: 'canto-borrado',
+      updatedAt: '2020-01-01T00:00:00.000Z',
+      syncSource: 'remote'
+    };
+
+    vi.spyOn(db.overrides, 'toArray').mockResolvedValue([recentOverride, oldRemovedOverride]);
+    const bulkDeleteSpy = vi.spyOn(db.overrides, 'bulkDelete').mockResolvedValue(undefined as never);
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('overrides.json')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await syncSedeFromGitHub('sede-palestina');
+    expect(res.status).toBe('synced');
+    expect(bulkDeleteSpy).toHaveBeenCalledTimes(1);
+    expect(bulkDeleteSpy).toHaveBeenCalledWith(['canto-borrado_sede-palestina']);
+  });
 });

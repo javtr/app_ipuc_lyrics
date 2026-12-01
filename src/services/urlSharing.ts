@@ -1,6 +1,10 @@
 import LZString from 'lz-string';
 import { Setlist, SetlistItem } from '../types';
-import { normalizeSearchText } from './songEditorHelper';
+import {
+  isSetlistNoteItem,
+  NOTE_SETLIST_SONG_ID,
+  normalizeSearchText
+} from './songEditorHelper';
 
 interface CompressedSetlistPayload {
   n: string; // name
@@ -29,12 +33,11 @@ export function compressSetlist(setlist: Setlist): string {
     n: setlist.name,
     d: setlist.date,
     s: setlist.sedeId,
-    i: setlist.items.map(item => [
-      item.songId,
-      item.key,
-      item.order,
-      item.notes || ''
-    ])
+    i: setlist.items.map(item =>
+      isSetlistNoteItem(item)
+        ? [NOTE_SETLIST_SONG_ID, '', item.order, item.notes || '']
+        : [item.songId, item.key, item.order, item.notes || '']
+    )
   };
 
   const jsonString = JSON.stringify(payload);
@@ -55,12 +58,22 @@ export function decompressSetlist(compressed: string): Setlist | null {
     const sedeId = payload.s || 'general';
     const date = payload.d || '';
 
-    const items: SetlistItem[] = payload.i.map(raw => ({
-      songId: raw[0],
-      key: raw[1],
-      order: raw[2],
-      notes: raw[3] ? raw[3] : undefined
-    }));
+    const items: SetlistItem[] = payload.i.map(raw =>
+      raw[0] === NOTE_SETLIST_SONG_ID
+        ? {
+            type: 'note',
+            songId: NOTE_SETLIST_SONG_ID,
+            key: '',
+            order: raw[2],
+            notes: raw[3] || ''
+          }
+        : {
+            songId: raw[0],
+            key: raw[1],
+            order: raw[2],
+            notes: raw[3] ? raw[3] : undefined
+          }
+    );
 
     return {
       id: buildDeterministicSetlistId(payload.n, date, sedeId),
