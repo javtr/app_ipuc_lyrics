@@ -205,5 +205,65 @@
     ],
     "updatedAt": "2026-11-26T22:31:06.942Z",
     "syncSource": "remote"
+  },
+  {
+    "id": "adoradle_sede-palestina",
+    "baseSongId": "adoradle",
+    "sedeId": "sede-palestina",
+    "customTitle": "¡Adoradle! (Sede Palestina (Caldas))",
+    "customKey": "D",
+    "customSections": [
+      {
+        "id": "sec_1_verse",
+        "type": "verse",
+        "label": "Verso 1",
+        "lines": [
+          "Dad al padre toda gloria,",
+          "Dad al hijo todo honor,",
+          "Y al Espíritu divino,",
+          "Alabanzas de loor."
+        ]
+      },
+      {
+        "id": "sec_2_chorus",
+        "type": "chorus",
+        "label": "Coro",
+        "lines": [
+          "Adoradle, adoradle,",
+          "Adorad al salvador;",
+          "Tributadle toda gloria,",
+          "Pueblo suyo por su grande amor."
+        ]
+      },
+      {
+        "id": "sec_3_verse",
+        "type": "verse",
+        "label": "Verso 2",
+        "lines": [
+          "¡Adoradle, oh iglesia!",
+          "Por Jesús tu redentor,",
+          "Rescatada por su gracia,",
+          "Libre por su grande amor"
+        ]
+      },
+      {
+        "id": "sec_4_verse",
+        "type": "verse",
+        "label": "Verso 3",
+        "lines": [
+          "Entonadle un canto nuevo,",
+          "Huestes libres del señor;",
+          "Tierra, cielos, mar y luna,",
+          "Gloria dan al trino Dios.",
+          "Último coro",
+          "Yo te adoro, yo te adoro,",
+          "Yo te adoro, buen Jesús,",
+          "Yo te adoro reverente,",
+          "¡Oh, cordero santo de mi Dios!"
+        ]
+      }
+    ],
+    "updatedAt": "2026-12-01T15:39:00.644Z",
+    "syncSource": "remote"
   }
 ]
