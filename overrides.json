@@ -344,5 +344,37 @@
     ],
     "updatedAt": "2026-12-01T18:02:11.499Z",
     "syncSource": "remote"
+  },
+  {
+    "id": "a-cristo-solo-a-cristo-yo-exaltare_sede-palestina",
+    "baseSongId": "a-cristo-solo-a-cristo-yo-exaltare",
+    "sedeId": "sede-palestina",
+    "customTitle": "A Cristo solo a Cristo yo exaltaré (Sede Palestina)",
+    "customKey": "F#",
+    "customSections": [
+      {
+        "id": "sec_1_verse",
+        "type": "verse",
+        "label": "Verso 1",
+        "lines": [
+          "A Cristo, solo a Cristo yo exaltaré",
+          "A Cristo, solo a Cristo yo adoraré",
+          "Porque él me ha dado vida eterna."
+        ]
+      },
+      {
+        "id": "sec_2_verse",
+        "type": "verse",
+        "label": "Verso 2",
+        "lines": [
+          "Porque él me ha dado el poder",
+          "Porque él me ha dado la victoria",
+          "Él es mi Rey",
+          "A Cristo he proclamado Rey."
+        ]
+      }
+    ],
+    "updatedAt": "2026-12-01T18:23:59.908Z",
+    "syncSource": "remote"
   }
 ]
