@@ -270,7 +270,7 @@
     "id": "examina-mi-intimidad_sede-palestina",
     "baseSongId": "examina-mi-intimidad",
     "sedeId": "sede-palestina",
-    "customTitle": "Examina mi intimidad (Sede Palestina (Caldas))",
+    "customTitle": "Examina mi intimidad / otro título",
     "customKey": "D#",
     "customSections": [
       {
@@ -342,7 +342,7 @@
         ]
       }
     ],
-    "updatedAt": "2026-12-01T18:01:32.477Z",
+    "updatedAt": "2026-12-01T18:02:11.499Z",
     "syncSource": "remote"
   }
 ]
