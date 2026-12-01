@@ -265,5 +265,84 @@
     ],
     "updatedAt": "2026-12-01T15:39:54.595Z",
     "syncSource": "remote"
+  },
+  {
+    "id": "examina-mi-intimidad_sede-palestina",
+    "baseSongId": "examina-mi-intimidad",
+    "sedeId": "sede-palestina",
+    "customTitle": "Examina mi intimidad (Sede Palestina (Caldas))",
+    "customKey": "D#",
+    "customSections": [
+      {
+        "id": "sec_1_verse",
+        "type": "verse",
+        "label": "Verso 1",
+        "lines": [
+          "Yo te vengo a pedir mi salvador",
+          "Que examines mi intimidad",
+          "Yo nunca podré amar de verdad",
+          "//Si tu Señor no transformas mi vida//",
+          "Nunca seré un cristiano de verdad."
+        ]
+      },
+      {
+        "id": "sec_2_verse",
+        "type": "verse",
+        "label": "Verso 2",
+        "lines": [
+          "Por no atender tu voz he sufrido mil penas",
+          "El diablo ha herido con su dardo mi alma",
+          "He creído que la vida es una novela",
+          "Y que siente aflicción en tu santa palabra",
+          "Por lo que poco a poco se pierde mi alma",
+          "Ya no te siento en mí ya casi no hablo en lenguas",
+          "Veo que poco a poco se pierde mi alma",
+          "Veo que se va de mí una esperanza tan bella."
+        ]
+      },
+      {
+        "id": "sec_3_verse",
+        "type": "verse",
+        "label": "Verso 3",
+        "lines": [
+          "Señor dame una oportunidad",
+          "Mira que no he terminado mi carrera",
+          "//Yo tengo unos hijos que criar",
+          "Una esposa que amar y llevar las buenas nuevas//",
+          "Quiero ser un hombre espiritual",
+          "Dar los frutos de amor y de fe",
+          "Yo contigo quiero caminar que no sea lo yo quiera ser",
+          "Yo contigo quiero caminar ven mi Cristo aumenta mi fe."
+        ]
+      },
+      {
+        "id": "sec_4_verse",
+        "type": "verse",
+        "label": "Verso 4",
+        "lines": [
+          "Ya no hay dudas en mi corazón",
+          "Un nuevo pacto debemos firmar",
+          "Porque placeres no quiero más",
+          "Yo quiero un cambio total en mi vida",
+          "//Que se acabe la farsa y la mentira",
+          "Yo quiero ser un hombre espiritual//."
+        ]
+      },
+      {
+        "id": "sec_5_verse",
+        "type": "verse",
+        "label": "Verso 5",
+        "lines": [
+          "Quiero sentir lo que sentí por vez primera",
+          "Cuando el primer amor adornaba mi alma",
+          "Era de los que llegaba primero a la iglesia",
+          "A las campañas y a los ayuno no faltaba",
+          "//Yo le seguía al Señor con una limpia conciencia",
+          "De mi buen testimonio todos se admiraban//."
+        ]
+      }
+    ],
+    "updatedAt": "2026-12-01T18:01:32.477Z",
+    "syncSource": "remote"
   }
 ]
