@@ -376,5 +376,49 @@
     ],
     "updatedAt": "2026-12-01T18:24:45.439Z",
     "syncSource": "remote"
+  },
+  {
+    "id": "gloria-y-honra_sede-palestina",
+    "baseSongId": "gloria-y-honra",
+    "sedeId": "sede-palestina",
+    "customTitle": "Gloria y honra ed",
+    "customKey": "C",
+    "customSections": [
+      {
+        "id": "sec_1_verse",
+        "type": "verse",
+        "label": "Verso 1",
+        "lines": [
+          "Hoy quiero darte gracias con todo mi corazón",
+          "Alabarte quiero Dios, adorarte y exaltarte",
+          "Tú estás conmigo hoy y lo siento en mí ser",
+          "Dulce es tu gran amor por siempre quiero tenerte",
+          "Gran Señor, santo y rey, mi Jesús salvador."
+        ]
+      },
+      {
+        "id": "sec_2_verse",
+        "type": "verse",
+        "label": "Verso 2",
+        "lines": [
+          "//Gloria y honra al que vive por los siglos de los siglos",
+          "Todos echan sus coronas al que está sentado con poder//."
+        ]
+      },
+      {
+        "id": "sec_3_verse",
+        "type": "verse",
+        "label": "Verso 3",
+        "lines": [
+          "En mi vida que todo cambiara tanto",
+          "Y aunque sufra por buscarte nuevas fuerzas tú me das",
+          "Tú estás conmigo hoy y lo siento en mí ser",
+          "Dulce es tu gran amor por siempre quiero tenerte",
+          "Gran Señor, santo y rey, mi Jesús salvador."
+        ]
+      }
+    ],
+    "updatedAt": "2026-12-02T01:02:16.606Z",
+    "syncSource": "remote"
   }
 ]
