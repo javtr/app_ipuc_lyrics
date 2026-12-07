@@ -18,7 +18,7 @@ import {
 import { db, initializeDatabase } from './db';
 import { AdminSession, BaseSong, SedeProfile, SyncStatus } from './types';
 import { isSongVisibleInSede } from './services/songResolver';
-import { decompressSetlist } from './services/urlSharing';
+import { copyTextToClipboard, decompressSetlist, generateSongShareUrl, parseSongShareHash } from './services/urlSharing';
 import { checkAndRequestStoragePersistence } from './services/backupService';
 import {
   CATALOG_PAGE_SIZE,
@@ -160,6 +160,9 @@ export function App() {
     }
   }, [selectedSongId]);
 
+  const handleSelectSedeRef = useRef(handleSelectSede);
+  handleSelectSedeRef.current = handleSelectSede;
+
   // Inicializar base de datos IndexedDB en primer montaje y sincronizar desde GitHub
   useEffect(() => {
     initializeDatabase()
@@ -197,6 +200,26 @@ export function App() {
 
     // Detección e importación de repertorios compartidos vía URL hash (#repertorio=...)
     const checkSharedUrl = async () => {
+      const sharedSong = parseSongShareHash(window.location.hash);
+      if (sharedSong) {
+        window.history.replaceState(null, '', window.location.pathname);
+        if (sharedSong.sedeId !== activeSedeRef.current) {
+          await handleSelectSedeRef.current(sharedSong.sedeId);
+        }
+        let existing = await db.songs.get(sharedSong.songId);
+        if (!existing && navigator.onLine) {
+          await syncCatalogAndSede(sharedSong.sedeId, { force: true });
+          setLastSyncAt(getLastSyncAt());
+          existing = await db.songs.get(sharedSong.songId);
+        }
+        setSelectedSongId(sharedSong.songId);
+        setIsExplicitSongSelection(true);
+        setSetlistNavContext(null);
+        setActiveTab('catalog');
+        setMobileView('detail');
+        return;
+      }
+
       if (window.location.hash.startsWith('#repertorio=')) {
         const compressed = window.location.hash.replace('#repertorio=', '');
         const importedSetlist = decompressSetlist(compressed);
@@ -514,6 +537,11 @@ export function App() {
   }, []);
 
   const handleSetlistsUpdatedNoop = useCallback(() => {}, []);
+
+  const handleShareActiveSong = useCallback(async (): Promise<boolean> => {
+    if (!activeBaseSong) return false;
+    return copyTextToClipboard(generateSongShareUrl(activeBaseSong.id, activeSedeId));
+  }, [activeBaseSong, activeSedeId]);
 
   const handleSelectSongFromSetlist = useCallback(
     (
@@ -905,6 +933,7 @@ export function App() {
                 isMusicianMode ? (
                   <MusicianView
                     song={activeDisplaySong}
+                    onShareSong={handleShareActiveSong}
                     setlistNav={setlistNav}
                     isFavorite={Boolean(activeBaseSong && favoriteIds.has(activeBaseSong.id))}
                     onToggleFavorite={
@@ -928,6 +957,7 @@ export function App() {
                 ) : (
                   <ReaderView
                     song={activeDisplaySong}
+                    onShareSong={handleShareActiveSong}
                     setlistNav={setlistNav}
                     isFavorite={Boolean(activeBaseSong && favoriteIds.has(activeBaseSong.id))}
                     onToggleFavorite={

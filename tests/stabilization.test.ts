@@ -1015,4 +1015,34 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
       { kind: 'song', songNumber: 1, text: 'Sublime Gracia', keyLabel: 'G' }
     ]);
   });
+
+  it('[V2-Compartir] ReaderView y MusicianView muestran Compartir solo con onShareSong y MusicianView ya no tiene el boton de luna', () => {
+    const sample = {
+      id: baseSong.id,
+      title: baseSong.title,
+      key: baseSong.originalKey,
+      sections: baseSong.sections,
+      isLocalOverride: false
+    };
+
+    const readerWith = renderToStaticMarkup(
+      React.createElement(ReaderView, { song: sample, onShareSong: vi.fn(), onEnterProjection: vi.fn() })
+    );
+    const readerWithout = renderToStaticMarkup(
+      React.createElement(ReaderView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(readerWith).toContain('aria-label="Copiar enlace de la canción"');
+    expect(readerWithout).not.toContain('aria-label="Copiar enlace de la canción"');
+
+    const musicianWith = renderToStaticMarkup(
+      React.createElement(MusicianView, { song: sample, onShareSong: vi.fn(), onEnterProjection: vi.fn() })
+    );
+    const musicianWithout = renderToStaticMarkup(
+      React.createElement(MusicianView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(musicianWith).toContain('aria-label="Copiar enlace de la canción"');
+    expect(musicianWithout).not.toContain('aria-label="Copiar enlace de la canción"');
+    expect(musicianWith).not.toContain('Evitar que la pantalla se apague');
+    expect(musicianWith).not.toContain('lucide-moon');
+  });
 });

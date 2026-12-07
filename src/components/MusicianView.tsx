@@ -5,17 +5,17 @@ import {
   Info,
   Maximize2,
   ArrowLeft,
-  Sun,
-  Moon,
   Type,
-  Star
+  Star,
+  Share2,
+  Check,
+  AlertCircle
 } from 'lucide-react';
 import { DisplaySong } from '../types';
 import {
   getSemitoneDifference,
   transposeLine
 } from '../services/chordParser';
-import { useWakeLock } from '../hooks/useWakeLock';
 import { FallbackNoticeBanner } from './FallbackNoticeBanner';
 import { ChordProLineView } from './ChordProLineView';
 import { ReportChangesButton } from './ReportChangesButton';
@@ -27,6 +27,7 @@ interface MusicianViewProps {
   setlistNav?: SetlistNavProps;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  onShareSong?: () => Promise<boolean> | boolean;
   onEnterProjection: () => void;
   onBackToCatalog?: () => void;
   onEditFullSong?: () => void;
@@ -49,6 +50,7 @@ export const MusicianView = React.memo<MusicianViewProps>(({
   setlistNav,
   isFavorite = false,
   onToggleFavorite,
+  onShareSong,
   onEnterProjection,
   onBackToCatalog,
   onEditFullSong,
@@ -56,8 +58,14 @@ export const MusicianView = React.memo<MusicianViewProps>(({
 }) => {
   const [fontSize, setFontSize] = useState<FontSize>('base');
 
-  // Hook de pantalla siempre encendida para atriles móviles
-  const { isSupported: isWakeLockSupported, isActive: isWakeLockActive, toggleWakeLock } = useWakeLock();
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+
+  const handleShareClick = async () => {
+    if (!onShareSong) return;
+    const ok = await onShareSong();
+    setShareStatus(ok ? 'copied' : 'error');
+    window.setTimeout(() => setShareStatus('idle'), 2500);
+  };
 
   // Transposición automática de lectura cuando el repertorio fija un tono específico
   const transposeOffset = expectedKey ? getSemitoneDifference(song.key, expectedKey) : 0;
@@ -119,23 +127,8 @@ export const MusicianView = React.memo<MusicianViewProps>(({
           {setlistNav && <SetlistNavControls {...setlistNav} />}
         </div>
 
-        {/* Grupo Derecho: WakeLock, Proyección y Edición */}
+        {/* Grupo Derecho: Favorito, Compartir, Proyección y Edición */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Bloqueo de pantalla (WakeLock) */}
-          {isWakeLockSupported && (
-            <button
-              onClick={toggleWakeLock}
-              title={isWakeLockActive ? 'Pantalla siempre encendida (Activo)' : 'Evitar que la pantalla se apague'}
-              aria-label="Evitar que la pantalla se apague"
-              className={`p-1.5 sm:p-2 rounded-xl border transition-colors ${
-                isWakeLockActive
-                  ? 'bg-amber-500/20 text-amber-400 border-amber-500/60'
-                  : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              {isWakeLockActive ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-            </button>
-          )}
 
           {/* Botón de favoritos */}
           {onToggleFavorite && (
@@ -151,6 +144,25 @@ export const MusicianView = React.memo<MusicianViewProps>(({
               }`}
             >
               <Star className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+            </button>
+          )}
+
+          {/* Botón compartir enlace de la canción */}
+          {onShareSong && (
+            <button
+              type="button"
+              onClick={handleShareClick}
+              title="Copiar enlace para compartir"
+              aria-label="Copiar enlace de la canción"
+              className="p-1.5 sm:p-2 bg-slate-950 border border-slate-700 hover:border-slate-500 rounded-xl text-slate-200 transition-colors"
+            >
+              {shareStatus === 'copied' ? (
+                <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+              ) : shareStatus === 'error' ? (
+                <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
+              )}
             </button>
           )}
 

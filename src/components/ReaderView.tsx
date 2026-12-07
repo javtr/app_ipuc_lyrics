@@ -5,7 +5,10 @@ import {
   Type,
   Sparkles,
   Edit3,
-  Star
+  Star,
+  Share2,
+  Check,
+  AlertCircle
 } from 'lucide-react';
 import { DisplaySong } from '../types';
 import { getCleanLyrics } from '../services/chordParser';
@@ -18,6 +21,7 @@ interface ReaderViewProps {
   setlistNav?: SetlistNavProps;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  onShareSong?: () => Promise<boolean> | boolean;
   onEnterProjection: () => void;
   onBackToCatalog?: () => void;
   onEditSong?: () => void;
@@ -39,12 +43,21 @@ export const ReaderView = React.memo<ReaderViewProps>(({
   setlistNav,
   isFavorite = false,
   onToggleFavorite,
+  onShareSong,
   onEnterProjection,
   onBackToCatalog,
   onEditSong,
   onReportCorrection
 }) => {
   const [fontSize, setFontSize] = useState<ReaderFontSize>('base');
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+
+  const handleShareClick = async () => {
+    if (!onShareSong) return;
+    const ok = await onShareSong();
+    setShareStatus(ok ? 'copied' : 'error');
+    window.setTimeout(() => setShareStatus('idle'), 2500);
+  };
 
   const increaseFontSize = () => {
     const sizes: ReaderFontSize[] = ['sm', 'base', 'lg', 'xl', '2xl'];
@@ -118,6 +131,25 @@ export const ReaderView = React.memo<ReaderViewProps>(({
               }`}
             >
               <Star className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+            </button>
+          )}
+
+          {/* Compartir enlace de la canción */}
+          {onShareSong && (
+            <button
+              type="button"
+              onClick={handleShareClick}
+              title="Copiar enlace para compartir"
+              aria-label="Copiar enlace de la canción"
+              className="p-1.5 sm:p-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-slate-200 transition-colors"
+            >
+              {shareStatus === 'copied' ? (
+                <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+              ) : shareStatus === 'error' ? (
+                <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
+              )}
             </button>
           )}
 

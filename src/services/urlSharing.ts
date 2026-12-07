@@ -109,6 +109,33 @@ export function generateWhatsAppLink(setlist: Setlist, shareableUrl: string): st
 }
 
 /**
+ * Genera el enlace directo a una canción (solo ID y sede; la letra ya está en el catálogo local).
+ */
+export function generateSongShareUrl(
+  songId: string,
+  sedeId?: string,
+  baseUrl: string = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : ''
+): string {
+  const params = new URLSearchParams();
+  params.set('cancion', songId);
+  if (sedeId && sedeId !== 'general') {
+    params.set('sede', sedeId);
+  }
+  return `${baseUrl}#${params.toString()}`;
+}
+
+/**
+ * Interpreta un hash `#cancion=<id>&sede=<sede>`; retorna null si no corresponde a una canción compartida.
+ */
+export function parseSongShareHash(hash: string): { songId: string; sedeId: string } | null {
+  if (!hash.startsWith('#cancion=')) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  const songId = (params.get('cancion') || '').trim();
+  if (!songId) return null;
+  return { songId, sedeId: (params.get('sede') || '').trim() || 'general' };
+}
+
+/**
  * Copia texto al portapapeles de forma segura incluyendo fallback para red local HTTP sin HTTPS.
  */
 export async function copyTextToClipboard(text: string): Promise<boolean> {

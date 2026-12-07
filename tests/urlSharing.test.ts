@@ -1,8 +1,32 @@
 import { describe, it, expect } from 'vitest';
-import { compressSetlist, decompressSetlist } from '../src/services/urlSharing';
+import {
+  compressSetlist,
+  decompressSetlist,
+  generateSongShareUrl,
+  parseSongShareHash
+} from '../src/services/urlSharing';
 import { Setlist } from '../src/types';
 
 describe('urlSharing service', () => {
+  it('genera y lee enlaces de canción con y sin sede', () => {
+    const withSede = generateSongShareUrl('sublime-gracia', 'sede-palestina', 'https://app.test/');
+    expect(withSede).toBe('https://app.test/#cancion=sublime-gracia&sede=sede-palestina');
+    expect(parseSongShareHash(withSede.slice(withSede.indexOf('#')))).toEqual({
+      songId: 'sublime-gracia',
+      sedeId: 'sede-palestina'
+    });
+
+    const general = generateSongShareUrl('¡alabadle!', 'general', 'https://app.test/');
+    expect(general).not.toContain('sede=');
+    expect(parseSongShareHash(general.slice(general.indexOf('#')))).toEqual({
+      songId: '¡alabadle!',
+      sedeId: 'general'
+    });
+
+    expect(parseSongShareHash('#repertorio=abc')).toBeNull();
+    expect(parseSongShareHash('#cancion=')).toBeNull();
+  });
+
   const mockSetlist: Setlist = {
     id: 'setlist_123',
     name: 'Culto Dominical Central',
