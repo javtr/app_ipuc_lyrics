@@ -165,16 +165,17 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
   canvas.height = totalHeight * dpr;
   ctx.scale(dpr, dpr);
 
-  // Fondo principal
+  // Fondo principal (obsidiana neutro + atmósfera verde Spotify)
   const bgGradient = ctx.createLinearGradient(0, 0, 0, totalHeight);
-  bgGradient.addColorStop(0, '#0f172a');
-  bgGradient.addColorStop(1, '#020617');
+  bgGradient.addColorStop(0, '#141917');
+  bgGradient.addColorStop(0.28, '#0e1012');
+  bgGradient.addColorStop(1, '#090a0c');
   ctx.fillStyle = bgGradient;
   ctx.fillRect(0, 0, width, totalHeight);
 
-  // Borde exterior sutil
+  // Borde exterior especular sutil
   drawRoundedRect(ctx, 16, 16, width - 32, totalHeight - 32, 22);
-  ctx.strokeStyle = '#1e293b';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -182,16 +183,16 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
 
   // Etiqueta superior
   drawRoundedRect(ctx, paddingX, cursorY, 178, 28, 14);
-  ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+  ctx.fillStyle = 'rgba(29, 185, 84, 0.16)';
   ctx.fill();
   ctx.font = `700 12px ${fontStack}`;
-  ctx.fillStyle = '#34d399';
+  ctx.fillStyle = '#1ed760';
   ctx.fillText('REPERTORIO DE CULTO', paddingX + 14, cursorY + 18);
   cursorY += 44;
 
   // Título del repertorio
   ctx.font = `700 28px ${fontStack}`;
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = '#ffffff';
   for (const line of titleLines) {
     ctx.fillText(line, paddingX, cursorY + 12);
     cursorY += 32;
@@ -199,13 +200,13 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
 
   // Metadatos (Fecha y Sede)
   ctx.font = `500 15px ${fontStack}`;
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = '#b3b3b3';
   const metaParts = [options.setlist.date, options.sedeLabel].filter(Boolean);
   ctx.fillText(metaParts.join('  •  '), paddingX, cursorY + 14);
   cursorY += 32;
 
-  // Divisor
-  ctx.strokeStyle = '#1e293b';
+  // Divisor hairline
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(paddingX, cursorY);
@@ -216,12 +217,12 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
   // Lista de elementos (canciones y notas)
   if (rowLayouts.length === 0) {
     drawRoundedRect(ctx, paddingX, cursorY, cardWidth, 64, 14);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#181818';
     ctx.fill();
-    ctx.strokeStyle = '#1e293b';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.stroke();
     ctx.font = `500 16px ${fontStack}`;
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#7a7a7a';
     ctx.fillText('Repertorio sin elementos todavía.', paddingX + 20, cursorY + 38);
     cursorY += 72;
   } else {
@@ -230,9 +231,9 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
       const isNote = row.kind === 'note';
 
       drawRoundedRect(ctx, paddingX, cursorY, cardWidth, cardHeight, 14);
-      ctx.fillStyle = isNote ? 'rgba(120, 53, 15, 0.22)' : '#111c33';
+      ctx.fillStyle = isNote ? 'rgba(120, 53, 15, 0.22)' : '#181818';
       ctx.fill();
-      ctx.strokeStyle = isNote ? 'rgba(245, 158, 11, 0.45)' : '#1e293b';
+      ctx.strokeStyle = isNote ? 'rgba(245, 158, 11, 0.4)' : 'rgba(255, 255, 255, 0.07)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -253,18 +254,18 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
         const badgeY = cursorY + 16;
         ctx.beginPath();
         ctx.arc(badgeX + 14, badgeY + 14, 14, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+        ctx.fillStyle = 'rgba(29, 185, 84, 0.18)';
         ctx.fill();
 
         ctx.font = `700 13px ${fontStack}`;
-        ctx.fillStyle = '#34d399';
+        ctx.fillStyle = '#1ed760';
         const orderText = String(row.songNumber ?? '');
         const orderWidth = ctx.measureText(orderText).width;
         ctx.fillText(orderText, badgeX + 14 - orderWidth / 2, badgeY + 19);
 
         textX = paddingX + 60;
         ctx.font = `600 20px ${fontStack}`;
-        ctx.fillStyle = '#f1f5f9';
+        ctx.fillStyle = '#ffffff';
       }
 
       for (const line of lines) {
@@ -279,14 +280,14 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
         const pillX = paddingX + cardWidth - pillWidth - 16;
         const pillY = cursorY + Math.round((cardHeight - 30) / 2);
 
-        drawRoundedRect(ctx, pillX, pillY, pillWidth, 30, 8);
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        drawRoundedRect(ctx, pillX, pillY, pillWidth, 30, 15);
+        ctx.fillStyle = 'rgba(29, 185, 84, 0.16)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+        ctx.strokeStyle = 'rgba(30, 215, 96, 0.45)';
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.fillStyle = '#34d399';
+        ctx.fillStyle = '#1ed760';
         ctx.fillText(keyText, pillX + 11, pillY + 20);
       }
 
@@ -296,7 +297,7 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
 
   // Pie de página discreto
   ctx.font = `500 12px ${fontStack}`;
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = '#7a7a7a';
   ctx.fillText('Generado desde Repertorios • Letras y Acordes', paddingX, totalHeight - 28);
 
   return canvas;

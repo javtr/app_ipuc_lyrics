@@ -49,6 +49,25 @@ import { ConfirmDialogModal } from '../src/components/ConfirmDialogModal';
 import { SedeSelector } from '../src/components/SedeSelector';
 import { SongEditorModal } from '../src/components/SongEditorModal';
 import { canSessionEditSede } from '../src/services/cloudApiService';
+import {
+  FONT_SIZE_STEPS,
+  MUSICIAN_FONT_SIZE_KEY,
+  READER_FONT_SIZE_KEY,
+  canShowInstallPromptButton,
+  exitAppFullscreen,
+  hasBrowserUserActivation,
+  isAppStandalone,
+  loadSavedFontSize,
+  loadSavedNavState,
+  pushHistoryGuardPair,
+  requestAppFullscreen,
+  resolvePopStateNavigation,
+  resolveProjectionSwipeDirection,
+  sanitizeNavState,
+  saveFontSize,
+  saveNavState,
+  stepFontSize
+} from '../src/services/preferencesService';
 import { BaseSong, DisplaySong, SedeProfile, SedeSongOverride, Setlist, SongSection } from '../src/types';
 
 vi.mock('../src/hooks/useWakeLock', () => ({
@@ -419,7 +438,7 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
       })
     );
     expect(projHtml).not.toContain('1/0');
-    expect(projHtml).toContain('Sin estrofas');
+    expect(projHtml).toContain('Esta canción aún no tiene estrofas disponibles para proyectar.');
 
     const corrHtml = renderToStaticMarkup(
       React.createElement(CorrectionModal, {
@@ -1044,5 +1063,321 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
     expect(musicianWithout).not.toContain('aria-label="Copiar enlace de la canción"');
     expect(musicianWith).not.toContain('Evitar que la pantalla se apague');
     expect(musicianWith).not.toContain('lucide-moon');
+  });
+
+  it('[V3-SpotifyUI] listas de canciones no renderizan avatar circular y las vistas aplican halo ambiental y cajas con contraste', () => {
+    const sample = {
+      id: baseSong.id,
+      title: baseSong.title,
+      key: baseSong.originalKey,
+      sections: [
+        { id: 'v1', type: 'verse' as const, label: 'Verso 1', lines: ['[G]Sublime gracia'] },
+        { id: 'c1', type: 'chorus' as const, label: 'Coro', lines: ['[C]Alabadle'] }
+      ],
+      isLocalOverride: false
+    };
+
+    const readerHtml = renderToStaticMarkup(
+      React.createElement(ReaderView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(readerHtml).toContain('from-[#1db954]/[0.16]');
+    expect(readerHtml).toContain('bg-[#1a1d21]/95');
+    expect(readerHtml).toContain('bg-[#1e2421]');
+
+    const musicianHtml = renderToStaticMarkup(
+      React.createElement(MusicianView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(musicianHtml).toContain('from-[#1db954]/[0.16]');
+    expect(musicianHtml).toContain('bg-[#1a1d21]/95');
+    expect(musicianHtml).toContain('bg-[#1e2421]');
+
+    const setlistHtml = renderToStaticMarkup(
+      React.createElement(SetlistManager, {
+        songs: [baseSong],
+        activeSedeId: 'general',
+        savedSetlists: [],
+        isMusicianMode: false,
+        onSelectSong: vi.fn(),
+        onSetlistsUpdated: vi.fn()
+      })
+    );
+    expect(setlistHtml).not.toContain('w-7 h-7 rounded-full');
+  });
+
+  it('[V4-NavegacionYFuente] persiste tamaños de fuente ampliados (3xl/4xl), ubicación de navegación y modal de salida', () => {
+    expect(FONT_SIZE_STEPS).toEqual(['sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl']);
+    expect(stepFontSize('2xl', 1)).toBe('3xl');
+    expect(stepFontSize('3xl', 1)).toBe('4xl');
+    expect(stepFontSize('4xl', 1)).toBe('4xl');
+    expect(stepFontSize('sm', -1)).toBe('sm');
+
+    expect(loadSavedFontSize(READER_FONT_SIZE_KEY)).toBe('base');
+    saveFontSize(READER_FONT_SIZE_KEY, '4xl');
+    saveFontSize(MUSICIAN_FONT_SIZE_KEY, '3xl');
+    expect(loadSavedFontSize(READER_FONT_SIZE_KEY)).toBe('4xl');
+    expect(loadSavedFontSize(MUSICIAN_FONT_SIZE_KEY)).toBe('3xl');
+
+    localStorage.setItem(READER_FONT_SIZE_KEY, 'gigante');
+    expect(loadSavedFontSize(READER_FONT_SIZE_KEY)).toBe('base');
+
+    saveFontSize(READER_FONT_SIZE_KEY, '4xl');
+    saveFontSize(MUSICIAN_FONT_SIZE_KEY, '4xl');
+
+    const sample = {
+      id: baseSong.id,
+      title: baseSong.title,
+      key: baseSong.originalKey,
+      sections: [{ id: 'v1', type: 'verse' as const, label: 'Verso 1', lines: ['[G]Sublime gracia'] }],
+      isLocalOverride: false
+    };
+
+    const readerHtml = renderToStaticMarkup(
+      React.createElement(ReaderView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(readerHtml).toContain('text-5xl sm:text-6xl');
+
+    const musicianHtml = renderToStaticMarkup(
+      React.createElement(MusicianView, { song: sample, onEnterProjection: vi.fn() })
+    );
+    expect(musicianHtml).toContain('text-3xl sm:text-4xl');
+    expect(musicianHtml).toContain('text-2xl sm:text-3xl');
+
+    saveNavState({
+      activeTab: 'setlists',
+      selectedSongId: 'alabare',
+      isExplicitSongSelection: true,
+      mobileView: 'detail',
+      selectedSetlistId: 'culto-domingo',
+      setlistNavContext: { setlistId: 'culto-domingo', itemIndex: 2 }
+    });
+    expect(loadSavedNavState()).toEqual({
+      activeTab: 'setlists',
+      selectedSongId: 'alabare',
+      isExplicitSongSelection: true,
+      mobileView: 'detail',
+      selectedSetlistId: 'culto-domingo',
+      setlistNavContext: { setlistId: 'culto-domingo', itemIndex: 2 }
+    });
+
+    const sanitized = sanitizeNavState({
+      activeTab: 'otra' as 'catalog',
+      selectedSongId: '   ',
+      mobileView: 'invalido' as 'list',
+      setlistNavContext: { setlistId: 'x', itemIndex: -1 }
+    });
+    expect(sanitized).toEqual({});
+
+    const exitModalHtml = renderToStaticMarkup(
+      React.createElement(ConfirmDialogModal, {
+        isOpen: true,
+        title: '¿Salir de IPUC Lyrics?',
+        message: '¿Deseas salir de la aplicación o continuar aquí?',
+        confirmLabel: 'Salir',
+        cancelLabel: 'Continuar aquí',
+        variant: 'exit',
+        onConfirm: vi.fn(),
+        onCancel: vi.fn()
+      })
+    );
+    expect(exitModalHtml).toContain('¿Salir de IPUC Lyrics?');
+    expect(exitModalHtml).toContain('Continuar aquí');
+    expect(exitModalHtml).toContain('bg-[#1db954]');
+  });
+
+  it('[V5-BackExitGuard] intercepta todo retroceso a raíz (__appLyricsGuard, null, {}) y exige confirmación explícita para salir', () => {
+    const replaceState = vi.fn();
+    const pushState = vi.fn();
+    const navSnapshot = {
+      activeTab: 'catalog' as const,
+      selectedSongId: 'sublime-gracia',
+      isExplicitSongSelection: false,
+      mobileView: 'list' as const,
+      selectedSetlistId: null,
+      setlistNavContext: null
+    };
+
+    const armed = pushHistoryGuardPair('/canciones', navSnapshot, { replaceState, pushState });
+    expect(armed).toBe(true);
+    expect(replaceState).toHaveBeenCalledWith({ __appLyricsGuard: true }, '', '/canciones');
+    expect(pushState).toHaveBeenCalledWith(
+      { __appLyricsNav: true, nav: navSnapshot },
+      '',
+      '/canciones'
+    );
+
+    // 1. Cualquier caída a raíz (guard, null o estado vacío) debe disparar prompt_exit
+    for (const rootState of [{ __appLyricsGuard: true }, null, {}]) {
+      expect(
+        resolvePopStateNavigation({
+          ignoreNextPopstate: false,
+          isExitingApp: false,
+          showExitConfirm: false,
+          openOverlay: null,
+          eventState: rootState
+        })
+      ).toEqual({ kind: 'prompt_exit' });
+    }
+
+    // 2. Repetir Atrás con el modal ya abierto mantiene el diálogo (nunca saca sin confirmar)
+    expect(
+      resolvePopStateNavigation({
+        ignoreNextPopstate: false,
+        isExitingApp: false,
+        showExitConfirm: true,
+        openOverlay: null,
+        eventState: null
+      })
+    ).toEqual({ kind: 'keep_exit_modal' });
+
+    // 3. Si hay overlay activo, lo cierra primero antes que historial o salida
+    expect(
+      resolvePopStateNavigation({
+        ignoreNextPopstate: false,
+        isExitingApp: false,
+        showExitConfirm: false,
+        openOverlay: 'isProjectionMode',
+        eventState: { __appLyricsGuard: true }
+      })
+    ).toEqual({ kind: 'close_overlay', overlay: 'isProjectionMode' });
+
+    // 4. Si hay entrada interna __appLyricsNav válida, restaura navegación
+    expect(
+      resolvePopStateNavigation({
+        ignoreNextPopstate: false,
+        isExitingApp: false,
+        showExitConfirm: false,
+        openOverlay: null,
+        eventState: {
+          __appLyricsNav: true,
+          nav: { activeTab: 'catalog', selectedSongId: 'alabare', mobileView: 'detail' }
+        }
+      })
+    ).toEqual({
+      kind: 'restore_nav',
+      nav: { activeTab: 'catalog', selectedSongId: 'alabare', mobileView: 'detail' }
+    });
+
+    // 5. Una vez el usuario confirma Salir (isExitingApp=true), deja salir sin bloquear
+    expect(
+      resolvePopStateNavigation({
+        ignoreNextPopstate: false,
+        isExitingApp: true,
+        showExitConfirm: false,
+        openOverlay: null,
+        eventState: { __appLyricsGuard: true }
+      })
+    ).toEqual({ kind: 'ignore' });
+
+    // 6. Detección de navigator.userActivation para evitar intervención de Chrome Android
+    vi.stubGlobal('navigator', { userActivation: { hasBeenActive: false } });
+    expect(hasBrowserUserActivation()).toBe(false);
+    vi.stubGlobal('navigator', { userActivation: { hasBeenActive: true } });
+    expect(hasBrowserUserActivation()).toBe(true);
+  });
+
+  it('[V6-FullscreenVertical] activa fullscreen directo Android/iOS, elimina Blackout y usa navegación vertical', () => {
+    const reqAndroid = vi.fn().mockResolvedValue(undefined);
+    const exitAndroid = vi.fn().mockResolvedValue(undefined);
+    expect(
+      requestAppFullscreen({
+        fullscreenElement: null,
+        documentElement: { requestFullscreen: reqAndroid }
+      })
+    ).toBe(true);
+    expect(reqAndroid).toHaveBeenCalledWith({ navigationUI: 'hide' });
+
+    const reqWebkit = vi.fn();
+    const exitWebkit = vi.fn();
+    expect(
+      requestAppFullscreen({
+        webkitFullscreenElement: null,
+        documentElement: { webkitRequestFullscreen: reqWebkit }
+      })
+    ).toBe(true);
+    expect(reqWebkit).toHaveBeenCalledTimes(1);
+
+    // Safari iOS sin Fullscreen API devuelve false sin lanzar errores
+    expect(
+      requestAppFullscreen({
+        documentElement: {}
+      })
+    ).toBe(false);
+
+    exitAppFullscreen({
+      fullscreenElement: {} as Element,
+      exitFullscreen: exitAndroid
+    });
+    expect(exitAndroid).toHaveBeenCalledTimes(1);
+
+    exitAppFullscreen({
+      webkitFullscreenElement: {} as Element,
+      webkitExitFullscreen: exitWebkit
+    });
+    expect(exitWebkit).toHaveBeenCalledTimes(1);
+
+    // Swipe vertical (arriba = siguiente, abajo = anterior; horizontal o corto = null)
+    expect(resolveProjectionSwipeDirection(5, 80)).toBe('next');
+    expect(resolveProjectionSwipeDirection(10, -75)).toBe('prev');
+    expect(resolveProjectionSwipeDirection(90, 20)).toBeNull();
+    expect(resolveProjectionSwipeDirection(0, 15)).toBeNull();
+
+    const projectionHtml = renderToStaticMarkup(
+      React.createElement(ProjectionView, {
+        song: {
+          id: baseSong.id,
+          title: baseSong.title,
+          key: baseSong.originalKey,
+          sections: [
+            { id: 'v1', type: 'verse', label: 'Verso 1', lines: ['[G]Sublime gracia'] },
+            { id: 'c1', type: 'chorus', label: 'Coro', lines: ['[C]Alabadle'] }
+          ],
+          isLocalOverride: false
+        },
+        setlistNav: {
+          canPrev: true,
+          canNext: true,
+          onPrev: vi.fn(),
+          onNext: vi.fn(),
+          onReturnToSetlist: vi.fn()
+        },
+        onClose: vi.fn()
+      })
+    );
+
+    expect(projectionHtml).not.toContain('Blackout');
+    expect(projectionHtml).not.toContain('Pantalla en negro');
+    expect(projectionHtml).not.toContain('title="Pantalla Completa"');
+    expect(projectionHtml).not.toContain('1/2 • Verso 1');
+    expect(projectionHtml).toContain('aria-label="Canción anterior del repertorio"');
+    expect(projectionHtml).toContain('>Repertorio<');
+    expect(projectionHtml).toContain('aria-label="Siguiente canción del repertorio"');
+    expect(projectionHtml).toContain('touch-none');
+    expect(projectionHtml).toContain('Tocar arriba para retroceder');
+    expect(projectionHtml).toContain('Tocar abajo para avanzar');
+    expect(projectionHtml).toContain('aria-label="Estrofa anterior"');
+    expect(projectionHtml).toContain('aria-label="Siguiente estrofa"');
+    expect(projectionHtml).toContain('lucide-chevron-up');
+    expect(projectionHtml).toContain('lucide-chevron-down');
+  });
+
+  it('[V7-PWAInstall] botón discreto Instalar solo aparece cuando aplica y detecta modo standalone', () => {
+    expect(canShowInstallPromptButton(true, false, false)).toBe(true);
+    expect(canShowInstallPromptButton(false, false, false)).toBe(false);
+    expect(canShowInstallPromptButton(true, true, false)).toBe(false);
+    expect(canShowInstallPromptButton(true, false, true)).toBe(false);
+
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn().mockReturnValue({ matches: true })
+    });
+    expect(isAppStandalone()).toBe(true);
+
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn().mockReturnValue({ matches: false })
+    });
+    vi.stubGlobal('navigator', { standalone: false });
+    expect(isAppStandalone()).toBe(false);
+
+    vi.stubGlobal('navigator', { standalone: true });
+    expect(isAppStandalone()).toBe(true);
   });
 });

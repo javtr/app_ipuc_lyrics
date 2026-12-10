@@ -15,35 +15,35 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeSedeName
 }) => {
   return (
-    <nav className="lg:hidden relative z-30 mt-auto bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 safe-bottom">
+    <nav className="lg:hidden relative z-30 mt-auto bg-gradient-to-t from-[#0e1012] via-[#0e1012]/95 to-[#0e1012]/85 backdrop-blur-xl border-t border-white/[0.06] safe-bottom">
       <div className="grid grid-cols-3 h-16 max-w-lg mx-auto">
         <button
           onClick={() => onSelectTab('catalog')}
-          className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+          className={`flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.97] ${
             activeTab === 'catalog'
-              ? 'text-emerald-400 font-semibold'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-white font-semibold'
+              : 'text-[#b3b3b3] hover:text-white'
           }`}
         >
-          <BookOpen className="w-5 h-5" />
+          <BookOpen className={`w-5 h-5 ${activeTab === 'catalog' ? 'text-[#1ed760]' : ''}`} strokeWidth={activeTab === 'catalog' ? 2.4 : 2} />
           <span className="text-[11px]">Canciones</span>
         </button>
 
         <button
           onClick={() => onSelectTab('setlists')}
-          className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+          className={`flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-[0.97] ${
             activeTab === 'setlists'
-              ? 'text-emerald-400 font-semibold'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-white font-semibold'
+              : 'text-[#b3b3b3] hover:text-white'
           }`}
         >
-          <ListMusic className="w-5 h-5" />
+          <ListMusic className={`w-5 h-5 ${activeTab === 'setlists' ? 'text-[#1ed760]' : ''}`} strokeWidth={activeTab === 'setlists' ? 2.4 : 2} />
           <span className="text-[11px]">Repertorios</span>
         </button>
 
         <button
           onClick={onOpenSedeSelector}
-          className="flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-200 transition-colors"
+          className="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white transition-all duration-150 active:scale-[0.97]"
         >
           <Church className="w-5 h-5 text-amber-400" />
           <span className="text-[11px] truncate max-w-[90px]">{activeSedeName}</span>

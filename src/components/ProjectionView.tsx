@@ -1,26 +1,46 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { 
-  X, 
-  ChevronLeft, 
-  ChevronRight, 
-  Maximize, 
-  EyeOff, 
-  Eye 
+import {
+  X,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-react';
 import { DisplaySong, SongSection } from '../types';
 import { getCleanLyrics } from '../services/chordParser';
+import {
+  exitAppFullscreen,
+  getActiveFullscreenElement,
+  resolveProjectionSwipeDirection
+} from '../services/preferencesService';
+import { SetlistNavControls, SetlistNavProps } from './SetlistNavControls';
 
 interface ProjectionViewProps {
   song: DisplaySong;
   onClose: () => void;
+  setlistNav?: SetlistNavProps;
 }
 
-export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose }) => {
+export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose, setlistNav }) => {
   const [currentSectionIndex, setCurrentSectionIndex] = useState<number>(0);
-  const [isBlackout, setIsBlackout] = useState<boolean>(false);
   const [showControls, setShowControls] = useState<boolean>(true);
   const touchStartXRef = useRef<number>(0);
   const touchStartYRef = useRef<number>(0);
+  const touchBlockedRef = useRef<boolean>(false);
+  const hadNativeFullscreenRef = useRef<boolean>(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleClose = useCallback(() => {
+    hadNativeFullscreenRef.current = false;
+    exitAppFullscreen();
+    onCloseRef.current();
+  }, []);
+
+  const handleReturnToSetlist = useCallback(() => {
+    if (!setlistNav) return;
+    hadNativeFullscreenRef.current = false;
+    exitAppFullscreen();
+    setlistNav.onReturnToSetlist();
+  }, [setlistNav]);
 
   const sections: SongSection[] = song.sections || [];
   const safeSectionIndex = sections.length === 0 ? 0 : Math.min(currentSectionIndex, sections.length - 1);
@@ -61,6 +81,32 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
     }
   }, [sections]);
 
+  // Sincronización con pantalla completa nativa del dispositivo (Android/Desktop)
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (getActiveFullscreenElement()) {
+      hadNativeFullscreenRef.current = true;
+    }
+
+    const handleFullscreenChange = () => {
+      if (getActiveFullscreenElement()) {
+        hadNativeFullscreenRef.current = true;
+      } else if (hadNativeFullscreenRef.current) {
+        hadNativeFullscreenRef.current = false;
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      exitAppFullscreen();
+    };
+  }, []);
+
   // Manejo de teclado para proyeccionista con teclado
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -83,10 +129,6 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
           e.preventDefault();
           handlePrev();
           break;
-        case 'b':
-        case 'B':
-          setIsBlackout(prev => !prev);
-          break;
         case 'c':
         case 'C':
           jumpToChorus();
@@ -96,51 +138,38 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
           jumpToVerse1();
           break;
         case 'Escape':
-          onClose();
+          handleClose();
           break;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleNext, handlePrev, jumpToChorus, jumpToVerse1, onClose]);
+  }, [handleNext, handlePrev, jumpToChorus, jumpToVerse1, handleClose]);
 
-  // Manejo de gestos táctiles (Swipe) para móviles
+  // Manejo de gestos táctiles verticales (Arriba/Abajo) para móviles Android e iOS
   const handleTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement | null;
+    touchBlockedRef.current = Boolean(target?.closest?.('[data-section-pills]'));
     touchStartXRef.current = e.changedTouches[0].screenX;
     touchStartYRef.current = e.changedTouches[0].screenY;
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchBlockedRef.current) {
+      touchBlockedRef.current = false;
+      return;
+    }
     const endX = e.changedTouches[0].screenX;
     const endY = e.changedTouches[0].screenY;
     const deltaX = touchStartXRef.current - endX;
     const deltaY = touchStartYRef.current - endY;
 
-    // Solo si el movimiento horizontal es mayor al vertical (para no interferir con scroll)
-    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 40) {
-      if (deltaX > 0) {
-        handleNext(); // Deslizó hacia la izquierda -> avanzar
-      } else {
-        handlePrev(); // Deslizó hacia la derecha -> retroceder
-      }
-    }
-  };
-
-  const supportsFullscreen =
-    typeof document !== 'undefined' &&
-    typeof document.documentElement?.requestFullscreen === 'function';
-
-  const toggleFullScreen = () => {
-    if (!supportsFullscreen) return;
-    try {
-      if (!document.fullscreenElement) {
-        Promise.resolve(document.documentElement.requestFullscreen()).catch(() => {});
-      } else if (typeof document.exitFullscreen === 'function') {
-        Promise.resolve(document.exitFullscreen()).catch(() => {});
-      }
-    } catch {
-      // Ignorar en navegadores iOS sin soporte Fullscreen API
+    const direction = resolveProjectionSwipeDirection(deltaX, deltaY);
+    if (direction === 'next') {
+      handleNext();
+    } else if (direction === 'prev') {
+      handlePrev();
     }
   };
 
@@ -149,95 +178,56 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onMouseMove={() => setShowControls(true)}
-      className="fixed inset-0 h-[100dvh] bg-black z-50 flex flex-col justify-between select-none overflow-hidden"
+      className="fixed inset-0 w-screen h-[100dvh] bg-black z-50 flex flex-col justify-between select-none overflow-hidden touch-none overscroll-none"
     >
       {/* Barra superior de controles flotantes */}
       <div
-        className={`p-3 sm:p-4 safe-top bg-gradient-to-b from-black/90 to-transparent flex items-center justify-between transition-opacity duration-300 z-20 ${
+        className={`p-3 sm:p-4 safe-top bg-gradient-to-b from-black/90 to-transparent flex items-center justify-between gap-2 transition-opacity duration-300 z-20 ${
           showControls ? 'opacity-100' : 'opacity-0 hover:opacity-100'
         }`}
       >
-        <div className="flex items-center gap-2 sm:gap-3 max-w-[65%]">
-          <span className="text-xs sm:text-sm font-bold text-white tracking-wide truncate">
-            {song.title}
-          </span>
-          <span className="text-[10px] sm:text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono shrink-0">
-            {sections.length > 0
-              ? `${safeSectionIndex + 1}/${sections.length} • ${currentSection?.label || ''}`
-              : 'Sin estrofas'}
-          </span>
-        </div>
+        <span className="text-xs sm:text-sm font-bold text-white tracking-wide truncate min-w-0 flex-1">
+          {song.title}
+        </span>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Botón Blackout */}
-          <button
-            onClick={e => {
-              e.currentTarget.blur();
-              setIsBlackout(!isBlackout);
-            }}
-            title="Pantalla en negro [B]"
-            className={`p-1.5 sm:p-2 rounded-lg text-xs font-medium border flex items-center gap-1 transition-colors ${
-              isBlackout
-                ? 'bg-amber-500 text-black border-amber-400 font-bold'
-                : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
-            }`}
-          >
-            {isBlackout ? <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-            <span className="hidden md:inline">Blackout [B]</span>
-          </button>
-
-          {supportsFullscreen && (
-            <button
-              onClick={e => {
-                e.currentTarget.blur();
-                toggleFullScreen();
-              }}
-              title="Pantalla Completa"
-              className="p-1.5 sm:p-2 rounded-lg bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
-            >
-              <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {setlistNav && (
+            <SetlistNavControls
+              canPrev={setlistNav.canPrev}
+              canNext={setlistNav.canNext}
+              onPrev={setlistNav.onPrev}
+              onNext={setlistNav.onNext}
+              onReturnToSetlist={handleReturnToSetlist}
+            />
           )}
-
           <button
-            onClick={onClose}
+            onClick={handleClose}
             title="Cerrar Proyector (Esc)"
-            className="p-1.5 sm:p-2 rounded-lg bg-rose-950/70 border border-rose-800 hover:bg-rose-900 text-rose-200 transition-colors"
+            aria-label="Cerrar Pantalla Completa"
+            className="p-1.5 sm:p-2 rounded-lg bg-rose-950/70 border border-rose-800 hover:bg-rose-900 text-rose-200 transition-colors shrink-0"
           >
             <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
       </div>
 
-      {/* Área Principal de Proyección con zonas táctiles laterales */}
+      {/* Área Principal de Proyección con zonas táctiles superior e inferior */}
       <div className="relative flex-1 flex items-center justify-center p-4 sm:p-10 md:p-16 text-center">
-        {/* Zona táctil izquierda para retroceder con pulgar */}
-        {!isBlackout && (
-          <div
-            onClick={handlePrev}
-            className="absolute left-0 top-0 bottom-0 w-1/4 z-10 cursor-pointer"
-            title="Tocar para retroceder"
-          />
-        )}
+        {/* Zona táctil superior para retroceder de estrofa */}
+        <div
+          onClick={handlePrev}
+          className="absolute top-0 left-0 right-0 h-1/4 z-10 cursor-pointer"
+          title="Tocar arriba para retroceder"
+        />
 
-        {/* Zona táctil derecha para avanzar con pulgar */}
-        {!isBlackout && (
-          <div
-            onClick={handleNext}
-            className="absolute right-0 top-0 bottom-0 w-1/4 z-10 cursor-pointer"
-            title="Tocar para avanzar"
-          />
-        )}
+        {/* Zona táctil inferior para avanzar de estrofa */}
+        <div
+          onClick={handleNext}
+          className="absolute bottom-0 left-0 right-0 h-1/4 z-10 cursor-pointer"
+          title="Tocar abajo para avanzar"
+        />
 
-        {isBlackout ? (
-          <button
-            type="button"
-            onClick={() => setIsBlackout(false)}
-            className="w-full h-full flex items-center justify-center text-slate-700 hover:text-slate-500 text-xs sm:text-sm cursor-pointer z-20"
-          >
-            [Pantalla en negro - Toca para reactivar]
-          </button>
-        ) : sections.length === 0 ? (
+        {sections.length === 0 ? (
           <div className="text-slate-400 text-base sm:text-xl font-medium">
             Esta canción aún no tiene estrofas disponibles para proyectar.
           </div>
@@ -262,7 +252,10 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
         }`}
       >
         {/* Selector directo de secciones deslizable */}
-        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-[70%] sm:max-w-xl py-1 no-scrollbar">
+        <div
+          data-section-pills="true"
+          className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-[70%] sm:max-w-xl py-1 no-scrollbar touch-pan-x"
+        >
           {sections.map((sec, idx) => (
             <button
               key={sec.id}
@@ -281,7 +274,7 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
           ))}
         </div>
 
-        {/* Flechas de navegación táctiles grandes */}
+        {/* Flechas de navegación vertical (Arriba / Abajo) */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             onClick={e => {
@@ -290,9 +283,10 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
             }}
             disabled={sections.length <= 1 || safeSectionIndex === 0}
             className="p-2 sm:p-3 rounded-full bg-slate-900/80 border border-slate-700 text-white hover:bg-slate-800 disabled:opacity-20 transition-all"
-            title="Anterior"
+            title="Estrofa anterior (Arriba)"
+            aria-label="Estrofa anterior"
           >
-            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ChevronUp className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
           <button
             onClick={e => {
@@ -301,9 +295,10 @@ export const ProjectionView: React.FC<ProjectionViewProps> = ({ song, onClose })
             }}
             disabled={sections.length <= 1 || safeSectionIndex >= sections.length - 1}
             className="p-2 sm:p-3 rounded-full bg-white text-black hover:bg-slate-200 disabled:opacity-20 transition-all shadow-lg"
-            title="Siguiente"
+            title="Siguiente estrofa (Abajo)"
+            aria-label="Siguiente estrofa"
           >
-            <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
       </div>

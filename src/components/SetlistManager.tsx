@@ -53,6 +53,7 @@ interface SetlistManagerProps {
   activeSedeId: string;
   sedesList?: SedeProfile[];
   savedSetlists: Setlist[];
+  isSetlistsLoaded?: boolean;
   isMusicianMode?: boolean;
   favoriteIds?: Set<string>;
   precomputedCatalog?: IndexedCatalogItem[];
@@ -74,6 +75,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
   activeSedeId,
   sedesList = [],
   savedSetlists,
+  isSetlistsLoaded = true,
   isMusicianMode = false,
   favoriteIds = new Set<string>(),
   precomputedCatalog,
@@ -127,6 +129,8 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
 
   // Sincronizar selección cuando IndexedDB resuelve asíncronamente o se elimina una lista
   useEffect(() => {
+    if (!isSetlistsLoaded) return;
+
     if (savedSetlists.length === 0) {
       if (activeSetlistId !== null) setActiveSetlistId(null);
       return;
@@ -135,7 +139,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
     if (!activeSetlistId || !savedSetlists.some(s => s.id === activeSetlistId)) {
       setActiveSetlistId(savedSetlists[0].id);
     }
-  }, [savedSetlists, activeSetlistId]);
+  }, [savedSetlists, activeSetlistId, isSetlistsLoaded]);
 
   const currentSetlist = savedSetlists.find(s => s.id === activeSetlistId);
   const effectiveListSedeId = activeSedeId;
@@ -421,21 +425,21 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-28">
       {/* Selector de Repertorios Guardados */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg">
+      <div className="glass-surface rounded-2xl p-4 sm:p-5 shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <ListMusic className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-lg font-bold text-white">Repertorios de Culto</h2>
+            <ListMusic className="w-5 h-5 text-[#1ed760]" />
+            <h2 className="text-lg font-extrabold text-white tracking-tight">Repertorios de Culto</h2>
           </div>
 
           <div className="flex items-center gap-2">
             {onOpenBackup && (
               <button
                 onClick={onOpenBackup}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] rounded-full text-xs font-semibold text-neutral-200 transition-all duration-150 active:scale-[0.97]"
                 title="Respaldar o restaurar listas de culto en este dispositivo"
               >
-                <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
+                <HardDrive className="w-3.5 h-3.5 text-[#1ed760]" />
                 <span className="hidden sm:inline">Copia de Seguridad</span>
                 <span className="sm:hidden">Respaldar</span>
               </button>
@@ -443,110 +447,121 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
 
             <button
               onClick={() => setIsCreatingNew(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-semibold text-white transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1db954] hover:bg-[#1ed760] rounded-full text-xs font-bold text-[#0e1012] shadow-[0_0_14px_rgba(29,185,84,0.25)] transition-all duration-150 active:scale-[0.97]"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" strokeWidth={2.5} />
               <span>Nuevo Repertorio</span>
             </button>
           </div>
         </div>
 
         {/* Pestañas de repertorios */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           {savedSetlists.map(set => (
             <button
               key={set.id}
               onClick={() => setActiveSetlistId(set.id)}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-2 border ${
+              className={`px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-all duration-150 active:scale-[0.97] flex items-center gap-2 border ${
                 set.id === activeSetlistId
-                  ? 'bg-slate-800 text-emerald-300 border-emerald-600/50 shadow-sm'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800/80'
+                  ? 'bg-white text-[#0e1012] font-bold border-white shadow-sm'
+                  : 'bg-white/[0.05] text-[#b3b3b3] border-white/[0.08] hover:bg-white/[0.1] hover:text-white font-semibold'
               }`}
             >
               <span>{set.name}</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-500">
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                  set.id === activeSetlistId
+                    ? 'bg-[#0e1012]/15 text-[#0e1012] font-bold'
+                    : 'bg-white/[0.08] text-[#b3b3b3]'
+                }`}
+              >
                 {set.items.length}
               </span>
             </button>
           ))}
 
           {savedSetlists.length === 0 && (
-            <p className="text-xs text-slate-500 py-2">
+            <p className="text-xs text-[#7a7a7a] py-2">
               No hay repertorios guardados aún. Presiona "Nuevo Repertorio" para crear uno.
             </p>
           )}
         </div>
       </div>
 
-      {/* Detalle del Repertorio Activo */}
+      {/* Detalle del Repertorio Activo (Hero Card Dark Glass) */}
       {currentSetlist && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-            <div className="space-y-1">
-              {isRenamingSetlist ? (
-                <form onSubmit={handleRenameSetlist} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={renameSetName}
-                    onChange={e => setRenameSetName(e.target.value)}
-                    className="px-2.5 py-1 bg-slate-950 border border-emerald-500 rounded-lg text-sm font-bold text-white focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold"
-                  >
-                    Guardar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRenamingSetlist(false)}
-                    className="px-2 py-1 text-xs text-slate-400 hover:text-white"
-                  >
-                    Cancelar
-                  </button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-bold text-white">{currentSetlist.name}</h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameSetName(currentSetlist.name);
-                      setIsRenamingSetlist(true);
-                    }}
-                    title="Renombrar repertorio"
-                    className="p-1 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSetlist}
-                    title="Eliminar repertorio"
-                    className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/50 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
+        <div className="hero-glass-card rounded-3xl p-4 sm:p-6 shadow-2xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#1db954]/15 border border-[#1db954]/30 flex items-center justify-center shrink-0">
+                <ListMusic className="w-5 h-5 text-[#1ed760]" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                {isRenamingSetlist ? (
+                  <form onSubmit={handleRenameSetlist} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={renameSetName}
+                      onChange={e => setRenameSetName(e.target.value)}
+                      className="px-3 py-1 bg-white/[0.07] border border-[#1ed760] rounded-full text-sm font-bold text-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1 bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] rounded-full text-xs font-bold"
+                    >
+                      Guardar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsRenamingSetlist(false)}
+                      className="px-2 py-1 text-xs text-[#b3b3b3] hover:text-white"
+                    >
+                      Cancelar
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h3 className="text-xl font-extrabold text-white tracking-tight truncate">{currentSetlist.name}</h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameSetName(currentSetlist.name);
+                        setIsRenamingSetlist(true);
+                      }}
+                      title="Renombrar repertorio"
+                      className="p-1.5 rounded-full text-[#b3b3b3] hover:text-white hover:bg-white/[0.08] transition-colors shrink-0"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteSetlist}
+                      title="Eliminar repertorio"
+                      className="p-1.5 rounded-full text-[#b3b3b3] hover:text-rose-400 hover:bg-rose-950/50 transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
-              <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" />
-                Fecha: {currentSetlist.date} • {getSedeDisplayName(currentSetlist.sedeId)}
-              </p>
+                <p className="text-xs text-[#b3b3b3] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#1ed760]" />
+                  <span>Fecha: {currentSetlist.date} • {getSedeDisplayName(currentSetlist.sedeId)}</span>
+                </p>
+              </div>
             </div>
 
-            {/* Botones de Compartición */}
+            {/* Botones de Compartición en Píldora */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleShare}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] rounded-full text-xs font-semibold text-neutral-100 transition-all duration-150 active:scale-[0.97]"
                 title="Copiar enlace comprimido al portapapeles"
               >
                 {copyStatus === 'copied' ? (
-                  <Check className="w-4 h-4 text-emerald-400" />
+                  <Check className="w-4 h-4 text-[#1ed760]" />
                 ) : copyStatus === 'error' ? (
                   <AlertCircle className="w-4 h-4 text-amber-400" />
                 ) : (
@@ -565,17 +580,17 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                 type="button"
                 onClick={handleShareImage}
                 disabled={imageShareStatus === 'generating'}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 disabled:opacity-60 transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] rounded-full text-xs font-semibold text-neutral-100 disabled:opacity-60 transition-all duration-150 active:scale-[0.97]"
                 title="Generar imagen del repertorio y copiarla para compartir"
               >
                 {imageShareStatus === 'copied' ||
                 imageShareStatus === 'shared' ||
                 imageShareStatus === 'downloaded' ? (
-                  <Check className="w-4 h-4 text-emerald-400" />
+                  <Check className="w-4 h-4 text-[#1ed760]" />
                 ) : imageShareStatus === 'error' ? (
                   <AlertCircle className="w-4 h-4 text-amber-400" />
                 ) : (
-                  <ImageIcon className="w-4 h-4 text-emerald-400" />
+                  <ImageIcon className="w-4 h-4 text-[#1ed760]" />
                 )}
                 <span>
                   {imageShareStatus === 'generating'
@@ -596,9 +611,9 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                 href={whatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-semibold text-white shadow-lg shadow-emerald-950 transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2 bg-[#1db954] hover:bg-[#1ed760] rounded-full text-xs font-bold text-[#0e1012] shadow-[0_0_16px_rgba(29,185,84,0.28)] transition-all duration-150 active:scale-[0.97]"
               >
-                <Share2 className="w-4 h-4" />
+                <Share2 className="w-4 h-4" strokeWidth={2.4} />
                 <span>Compartir por WhatsApp</span>
               </a>
             </div>
@@ -619,7 +634,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
             })()}
 
             {currentSetlist.items.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+              <div className="text-center py-8 text-xs text-[#7a7a7a] border border-dashed border-white/[0.1] rounded-2xl">
                 Añade canciones o notas a este culto usando los controles inferiores.
               </div>
             ) : (
@@ -644,10 +659,10 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                   return (
                     <div
                       key={`${isNote ? 'note' : 'song'}_${item.songId}_${idx}`}
-                      className={`flex flex-col gap-2 p-3 rounded-xl border transition-colors ${
+                      className={`flex flex-col gap-2 p-3 rounded-2xl border transition-colors ${
                         isNote
-                          ? 'bg-amber-950/20 border-amber-800/40 hover:border-amber-700/60'
-                          : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                          ? 'bg-amber-950/25 border-amber-400/30 hover:border-amber-400/50'
+                          : 'bg-[#16181c] border-white/[0.11] hover:border-white/[0.2] shadow-sm shadow-black/25'
                       }`}
                     >
                       {/* Fila superior: canciones con número + título; notas sin número ni etiqueta "Nota" */}
@@ -676,13 +691,13 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                                 value={editingNoteText}
                                 onChange={e => setEditingNoteText(e.target.value)}
                                 aria-label="Texto de la nota"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-950 border border-amber-500 rounded-lg text-xs sm:text-sm text-white focus:outline-none"
+                                className="flex-1 min-w-0 px-3 py-1.5 bg-white/[0.07] border border-amber-400/70 rounded-full text-xs sm:text-sm text-white focus:outline-none"
                               />
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                   type="submit"
                                   disabled={!editingNoteText.trim()}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-xs font-semibold text-slate-950 transition-colors"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-xs font-bold text-[#0e1012] transition-colors"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>Guardar</span>
@@ -690,7 +705,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                                 <button
                                   type="button"
                                   onClick={handleCancelEditNote}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition-colors"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-neutral-200 transition-colors"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                   <span>Cancelar</span>
@@ -711,11 +726,11 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                                 itemIndex: idx
                               })
                             }
-                            className="flex-1 min-w-0 text-sm font-semibold text-white hover:text-emerald-400 text-left transition-colors flex flex-wrap items-center gap-1.5 leading-snug"
+                            className="flex-1 min-w-0 text-sm font-semibold text-white hover:text-[#1ed760] text-left transition-colors flex flex-wrap items-center gap-1.5 leading-snug"
                           >
                             <span className="break-words">{resolved?.title || song?.title || item.songId}</span>
                             {!song && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-800 shrink-0">
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950/70 text-amber-300 border border-amber-400/30 shrink-0">
                                 Sin descargar
                               </span>
                             )}
@@ -724,11 +739,11 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                       </div>
 
                       {/* Fila inferior: tono a la izquierda (canciones en Modo Músico) y acciones a la derecha */}
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60">
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
                         <div className={isNote ? 'min-w-0' : 'min-w-0 pl-8'}>
                           {!isNote && isMusicianMode && (
-                            <span className="text-xs text-slate-400">
-                              Tono: <strong className="text-emerald-400">{liveKey}</strong>
+                            <span className="text-xs text-[#b3b3b3]">
+                              Tono: <strong className="text-[#1ed760]">{liveKey}</strong>
                             </span>
                           )}
                         </div>
@@ -744,10 +759,10 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                               }
                               title={isEditingThisNote ? 'Cancelar edición' : 'Editar nota'}
                               aria-label="Editar nota"
-                              className={`p-1.5 rounded-lg transition-colors ${
+                              className={`p-1.5 rounded-full transition-colors ${
                                 isEditingThisNote
                                   ? 'bg-amber-950/60 text-amber-300'
-                                  : 'hover:bg-slate-800/80 text-slate-400 hover:text-amber-300'
+                                  : 'hover:bg-white/[0.1] text-[#b3b3b3] hover:text-amber-300'
                               }`}
                             >
                               <Edit3 className="w-4 h-4" />
@@ -759,7 +774,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                             disabled={idx === 0}
                             title="Subir en el orden"
                             aria-label="Subir en el orden"
-                            className="p-1.5 rounded-lg hover:bg-slate-800/80 text-slate-400 hover:text-white disabled:opacity-20 transition-colors"
+                            className="p-1.5 rounded-full hover:bg-white/[0.1] text-[#b3b3b3] hover:text-white disabled:opacity-20 transition-colors"
                           >
                             <ArrowUp className="w-4 h-4" />
                           </button>
@@ -769,7 +784,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                             disabled={idx === currentSetlist.items.length - 1}
                             title="Bajar en el orden"
                             aria-label="Bajar en el orden"
-                            className="p-1.5 rounded-lg hover:bg-slate-800/80 text-slate-400 hover:text-white disabled:opacity-20 transition-colors"
+                            className="p-1.5 rounded-full hover:bg-white/[0.1] text-[#b3b3b3] hover:text-white disabled:opacity-20 transition-colors"
                           >
                             <ArrowDown className="w-4 h-4" />
                           </button>
@@ -778,7 +793,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                             onClick={() => handleRemoveItem(idx)}
                             title="Eliminar del repertorio"
                             aria-label="Eliminar del repertorio"
-                            className="p-1.5 rounded-lg hover:bg-rose-950/50 text-slate-500 hover:text-rose-400 transition-colors"
+                            className="p-1.5 rounded-full hover:bg-rose-950/50 text-[#7a7a7a] hover:text-rose-400 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -792,8 +807,8 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
           </div>
 
           {/* Formulario para Agregar Nota al Culto */}
-          <div className="pt-4 border-t border-slate-800 space-y-2">
-            <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+          <div className="pt-4 border-t border-white/[0.07] space-y-2">
+            <h4 className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
               <StickyNote className="w-3.5 h-3.5 text-amber-400" />
               <span>Agregar Nota al Culto</span>
             </h4>
@@ -803,38 +818,38 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                 placeholder="Ej: Oración de apertura, Lectura Salmo 23, Santa Cena..."
                 value={newNoteText}
                 onChange={e => setNewNoteText(e.target.value)}
-                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                className="flex-1 px-4 py-2 bg-white/[0.06] border border-white/[0.09] rounded-full text-xs sm:text-sm text-white placeholder-[#7a7a7a] focus:outline-none focus:border-amber-400/70 transition-colors"
               />
               <button
                 type="submit"
                 disabled={!newNoteText.trim()}
-                className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-default text-xs font-semibold text-slate-950 shrink-0 transition-colors"
+                className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-default text-xs font-bold text-[#0e1012] shrink-0 transition-all duration-150 active:scale-[0.97]"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
                 <span>Agregar Nota</span>
               </button>
             </form>
           </div>
 
           {/* Buscador para Agregar Canción al Repertorio (igual a la sección Canciones) */}
-          <div className="pt-4 border-t border-slate-800 space-y-2.5">
-            <h4 className="text-xs font-semibold text-slate-300">Agregar Canción al Culto</h4>
+          <div className="pt-4 border-t border-white/[0.07] space-y-2.5">
+            <h4 className="text-xs font-semibold text-neutral-200">Agregar Canción al Culto</h4>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#b3b3b3] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Buscar por título o parte de la letra..."
                 value={songSearchQuery}
                 onChange={e => setSongSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full pl-10 pr-8 py-2 bg-white/[0.06] border border-white/[0.09] rounded-full text-xs sm:text-sm text-white placeholder-[#7a7a7a] focus:outline-none focus:border-[#1ed760]/70 transition-colors"
               />
               {songSearchQuery && (
                 <button
                   type="button"
                   onClick={() => setSongSearchQuery('')}
                   aria-label="Limpiar búsqueda de canción"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-white transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[#b3b3b3] hover:text-white transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -855,7 +870,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
 
             <div
               ref={pickerListRef}
-              className="bg-slate-950/60 border border-slate-800 rounded-2xl p-1.5 sm:p-2 space-y-2 max-h-80 overflow-y-auto"
+              className="bg-[#121418]/90 border border-white/[0.11] rounded-2xl p-1.5 sm:p-2 space-y-2 max-h-80 overflow-y-auto"
             >
               {groupedPageCatalog.map(group => (
                 <div
@@ -863,13 +878,13 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                   ref={el => {
                     letterSectionRefs.current[group.letter] = el;
                   }}
-                  className="space-y-1 scroll-mt-2"
+                  className="divide-y divide-white/[0.06] scroll-mt-2"
                 >
-                  <div className="sticky top-0 z-10 px-2.5 py-1 rounded-lg bg-slate-950/90 backdrop-blur-sm border-b border-slate-800/80 flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-emerald-400 tracking-wide">
+                  <div className="sticky top-0 z-10 px-2.5 py-1 rounded-lg bg-[#0e1012]/90 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[#1ed760] tracking-wide">
                       {group.letter}
                     </span>
-                    <span className="text-[10px] text-slate-500 font-medium">
+                    <span className="text-[10px] text-[#7a7a7a] font-medium">
                       {group.items.length}
                     </span>
                   </div>
@@ -883,11 +898,11 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                     return (
                       <div
                         key={song.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-slate-800/60 transition-colors"
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-white/[0.06] transition-colors"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-xs sm:text-sm text-slate-200 truncate">
+                            <span className="font-semibold text-xs sm:text-sm text-white truncate">
                               {resolvedItem.title}
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -899,20 +914,20 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                               )}
                               {showSedeBadge && (
                                 <span
-                                  className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-950/70 text-indigo-300 border border-indigo-700/50 font-semibold"
+                                  className="text-[10px] px-2 py-0.5 rounded-full bg-[#1db954]/15 text-[#1ed760] border border-[#1db954]/30 font-semibold"
                                   title="Versión local o exclusiva de esta sede"
                                 >
                                   Sede
                                 </span>
                               )}
                               {isMusicianMode && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-semibold">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-neutral-200 border border-white/[0.08] font-semibold">
                                   {resolvedItem.key}
                                 </span>
                               )}
                             </div>
                           </div>
-                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                          <p className="text-[11px] text-[#b3b3b3] truncate mt-0.5">
                             {openingLine || song.artist || 'Sin vista previa'}
                           </p>
                         </div>
@@ -920,9 +935,9 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                         <button
                           type="button"
                           onClick={() => handleAddSongToSetlist(song.id)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-semibold text-white shrink-0 transition-colors"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#1db954] hover:bg-[#1ed760] text-[11px] font-bold text-[#0e1012] shrink-0 transition-all duration-150 active:scale-[0.96]"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-3 h-3" strokeWidth={2.5} />
                           <span>Agregar</span>
                         </button>
                       </div>
@@ -932,46 +947,46 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
               ))}
 
               {filteredCatalog.length === 0 && (
-                <div className="py-6 px-3 text-center text-xs text-slate-400 space-y-2">
+                <div className="py-6 px-3 text-center text-xs text-[#b3b3b3] space-y-2">
                   {showFavoritesOnly ? (
                     <>
-                      <Star className="w-5 h-5 text-amber-400/70 mx-auto" />
+                      <Star className="w-5 h-5 text-amber-400/75 mx-auto" />
                       <p className="leading-relaxed">
                         Aún no tienes canciones favoritas guardadas en este dispositivo.
                       </p>
                       <button
                         type="button"
                         onClick={() => setShowFavoritesOnly(false)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition-colors"
+                        className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-[#1ed760] font-semibold transition-colors"
                       >
                         Ver todas las canciones
                       </button>
                     </>
                   ) : (
-                    <p className="text-slate-500">No se encontraron canciones que coincidan.</p>
+                    <p className="text-[#7a7a7a]">No se encontraron canciones que coincidan.</p>
                   )}
                 </div>
               )}
             </div>
 
             {filteredCatalog.length > 0 && (
-              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-2xl glass-surface text-xs">
                 <button
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => goToPickerPage(safePage - 1)}
                   aria-label="Página anterior del selector"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold disabled:opacity-35 disabled:cursor-default transition-colors"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-neutral-100 font-semibold disabled:opacity-35 disabled:cursor-default transition-all duration-150 active:scale-[0.97]"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Anterior</span>
                 </button>
 
                 <div className="text-center leading-tight">
-                  <span className="block text-[11px] font-bold text-slate-200">
+                  <span className="block text-[11px] font-bold text-white">
                     Pág. {safePage} de {totalPages}
                   </span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-[#b3b3b3]">
                     {startIndex + 1}–{endIndex} de {filteredCatalog.length}
                   </span>
                 </div>
@@ -981,7 +996,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                   disabled={safePage >= totalPages}
                   onClick={() => goToPickerPage(safePage + 1)}
                   aria-label="Página siguiente del selector"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold disabled:opacity-35 disabled:cursor-default transition-colors"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-neutral-100 font-semibold disabled:opacity-35 disabled:cursor-default transition-all duration-150 active:scale-[0.97]"
                 >
                   <span>Siguiente</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1000,15 +1015,15 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl"
+            className="bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.1] rounded-3xl w-full max-w-md p-6 shadow-2xl"
           >
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Plus className="w-5 h-5 text-emerald-400" />
+              <Plus className="w-5 h-5 text-[#1ed760]" />
               Nuevo Repertorio de Culto
             </h3>
             <form onSubmit={handleCreateSetlist} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-neutral-300 mb-1">
                   Nombre o Motivo del Culto
                 </label>
                 <input
@@ -1017,7 +1032,7 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                   placeholder="Ej: Culto Dominical Mañana, Vigilia de Jóvenes"
                   value={newSetName}
                   onChange={e => setNewSetName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3.5 py-2 bg-white/[0.06] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-[#1ed760]"
                 />
               </div>
 
@@ -1025,13 +1040,13 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                 <button
                   type="button"
                   onClick={() => setIsCreatingNew(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-400 hover:bg-slate-800 transition-colors"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[#b3b3b3] hover:bg-white/[0.08] transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] transition-colors"
                 >
                   Crear Lista
                 </button>

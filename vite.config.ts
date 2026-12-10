@@ -18,26 +18,43 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: [
+        'favicon.ico',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png'
+      ],
       manifest: {
+        id: '/',
         name: 'IPUC Lyrics - Alabanza y Medios',
         short_name: 'IPUC Lyrics',
         description: 'Gestor y visor de letras y acordes para grupos de alabanza y medios audiovisuales.',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        lang: 'es',
+        start_url: '/',
+        scope: '/',
+        theme_color: '#0e1012',
+        background_color: '#0e1012',
         display: 'standalone',
         orientation: 'portrait-primary',
         icons: [
           {
             src: 'pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
             src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: 'pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ]
       },

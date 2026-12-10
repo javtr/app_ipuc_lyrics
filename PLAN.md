@@ -1,105 +1,107 @@
-# Plan de Desarrollo Técnico — Botón "Compartir canción" y retiro del ícono de luna
+# Plan de Desarrollo Técnico — Íconos PWA Reales, Manifiesto Completo y Botón Discreto de Instalación
 
 ## 1. Objetivo Técnico
 
-1. **Botón Compartir en la barra superior de cada canción** (`ReaderView` y `MusicianView`): copia al portapapeles un enlace directo a la canción. Quien lo abra (WhatsApp, etc.) verá esa canción en la app.
-2. **Retirar el ícono de luna/sol (WakeLock)** de `MusicianView`: es el botón `Moon/Sun` (`MusicianView.tsx` L124-138) que alterna `useWakeLock`; el usuario no percibe efecto, por lo que se elimina.
+Habilitar la instalabilidad real de **IPUC Lyrics** como **PWA** en **Brave**, **Chrome Android**, navegadores de escritorio e **iOS Safari**, y ofrecer un botón discreto dentro de la app cuando esté lista para instalarse:
 
-### Evaluación de viabilidad (Compartir)
-- **Viable, costo \$0, sin servidor:** igual que los repertorios, se usa el fragmento hash (`#...`), que nunca viaja al servidor.
-- **No se comprime la canción completa** (el catálogo tiene ~4000 canciones y la app ya las descarga): el enlace solo lleva el **ID** de la canción y la **sede** para resolver la versión correcta. Enlace corto y estable:
-  `https://<dominio>/#cancion=<songId>&sede=<sedeId>`
-  (`sede` se omite cuando es `general`).
-- **Decisión de diseño — sede:** al abrir el enlace con `sede=sede-palestina`, la app cambia a esa sede (reutilizando `handleSelectSede`) para que el receptor vea el mismo título/tono/letra editados. Con `general` o sin parámetro se muestra la versión base. (Alternativa descartada: no cambiar sede; el receptor vería la versión general y no la compartida.)
-- **Canción no descargada aún:** si no existe localmente, se sincroniza (`syncCatalogAndSede(sede, {force:true})`) y luego se selecciona; si sigue sin existir, se muestra el aviso existente "Canción aún no descargada" (`isMissingRequestedSong`).
-- **iOS Safari:** `copyTextToClipboard` ya incluye fallback `execCommand`; la copia se dispara directamente desde el clic (gesto de usuario). Retroalimentación visual con ícono `Check` 2.5 s, como en Repertorios.
-- Sin cambio de esquema de BD ni de backend.
+1. **Generación de set completo de íconos en `public/` a partir de la imagen propuesta:**
+   - Procesar con `Pillow` el emblema central (`[175, 52, 598, 476]` dentro de la imagen de `814 × 782`) eliminando el texto `"IPUC LYRICS"` y el fondo blanco exterior.
+   - Componer el emblema sobre un degradado azul profundo continuo (`#123f7a` → `#0e1c4b`) de borde a borde para evitar marcos blancos o esquinas negras en Android e iOS, generando:
+     - `public/pwa-512x512.png` (`512 × 512`, PNG RGB, `any`).
+     - `public/pwa-192x192.png` (`192 × 192`, PNG RGB, `any`).
+     - `public/pwa-maskable-512x512.png` (`512 × 512`, PNG RGB, emblema en zona segura central ~68% para `purpose: 'maskable'`).
+     - `public/apple-touch-icon.png` (`180 × 180`, PNG opaco sin transparencia para Safari iOS).
+     - `public/favicon.ico` (`16×16`, `32×32`, `48×48`).
+2. **Corregir configuración PWA en `vite.config.ts` e `index.html`:**
+   - Separar en `manifest.icons` las entradas `'any'` y `'maskable'` con sus rutas reales en `public/`.
+   - Definir `id: '/'`, `lang: 'es'`, `theme_color: '#0e1012'` y `background_color: '#0e1012'` acordes al diseño Dark Glass actual.
+   - Reemplazar `/vite.svg` en `index.html` por `/favicon.ico`, `/pwa-192x192.png` y `/apple-touch-icon.png`.
+3. **Botón discreto "Instalar" (`beforeinstallprompt`) en `App.tsx`:**
+   - Escuchar `beforeinstallprompt` y `appinstalled` verificando primero que la app no esté abierta ya como PWA instalada (`isAppStandalone()`).
+   - Mostrar una píldora discreta (`<Download /> Instalar`) en la barra superior (junto a `Modo Lector / Músico`) **únicamente** cuando el navegador confirme que la instalación nativa está disponible y aún no se haya instalado.
+
+---
 
 ## 2. Pseudocódigo y Flujo Lógico
 
-### A. Generación del enlace (`src/services/urlSharing.ts`)
 ```text
-función generateSongShareUrl(songId, sedeId, baseUrl = origin+pathname):
-  params = new URLSearchParams()
-  params.set('cancion', songId)
-  si sedeId && sedeId !== 'general': params.set('sede', sedeId)
-  retornar `${baseUrl}#${params.toString()}`
+Paso A — Generación de activos en public/ (Python + Pillow dentro del workspace):
+  imagenFuente = Image.open(rutaImagenUsuario)
+  emblema = recortar cuadrado interior sin bordes blancos ni texto (175, 52, 598, 476)
+  mascaraSuave = rectángulo redondeado con radio ajustado para fundir solo el centro (sin halo blanco)
+  fondoDegradado(W, H) = degradado vertical suave #123f7a -> #0e1c4b
 
-función parseSongShareHash(hash): { songId, sedeId } | null
-  si !hash.startsWith('#cancion='): retornar null
-  params = new URLSearchParams(hash.slice(1))
-  songId = params.get('cancion')?.trim()
-  si !songId: retornar null
-  retornar { songId, sedeId: params.get('sede') || 'general' }
+  función renderSquareIcon(size, innerScale):
+    lienzo = fondoDegradado(size, size)
+    targetInner = round(size * innerScale)
+    pegar emblema redimensionado (LANCZOS) centrado con mascaraSuave
+    retornar lienzo RGB
+
+  guardar renderSquareIcon(512, 0.90) -> public/pwa-512x512.png
+  guardar renderSquareIcon(192, 0.90) -> public/pwa-192x192.png
+  guardar renderSquareIcon(512, 0.72) -> public/pwa-maskable-512x512.png
+  guardar renderSquareIcon(180, 0.90) -> public/apple-touch-icon.png
+  guardar favicon multi-tamaño (16, 32, 48) -> public/favicon.ico
+
+Paso B — Helpers PWA en src/services/preferencesService.ts:
+  interfaz BeforeInstallPromptEvent extends Event:
+    prompt(): Promise<void>
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+
+  función isAppStandalone(): boolean
+    si matchMedia('(display-mode: standalone)').matches -> retornar true
+    si navigator.standalone === true -> retornar true
+    retornar false
+
+  función canShowInstallPromptButton(hasPromptEvent, standalone, installed): boolean
+    retornar Boolean(hasPromptEvent && !standalone && !installed)
+
+Paso C — Integración en src/App.tsx:
+  estado deferredInstallPrompt: BeforeInstallPromptEvent | null = null
+  estado isAppInstalled: boolean = isAppStandalone()
+
+  useEffect al montar:
+    si isAppStandalone() -> return
+    onBeforeInstallPrompt(e):
+      e.preventDefault()
+      setDeferredInstallPrompt(e)
+    onAppInstalled():
+      setDeferredInstallPrompt(null)
+      setIsAppInstalled(true)
+
+  función handleInstallApp():
+    si !deferredInstallPrompt -> return
+    await deferredInstallPrompt.prompt()
+    await deferredInstallPrompt.userChoice
+    setDeferredInstallPrompt(null)
+
+  En <header> (junto al conmutador Modo Lector / Músico):
+    si canShowInstallPromptButton(deferredInstallPrompt, isAppStandalone(), isAppInstalled):
+      renderizar botón compacto glass-surface con icono <Download /> y texto "Instalar"
 ```
 
-### B. Botón en las vistas (`ReaderView.tsx`, `MusicianView.tsx`)
-```text
-Nueva prop opcional: onShareSong?: () => Promise<boolean> | boolean
-Estado local: shareStatus: 'idle' | 'copied' | 'error'
-
-handleShareClick:
-  ok = await onShareSong()
-  shareStatus = ok ? 'copied' : 'error'
-  setTimeout(() => shareStatus = 'idle', 2500)
-
-Render (en el grupo derecho, entre Favorito y Proyección):
-  si onShareSong:
-    <button aria-label="Copiar enlace de la canción" title="Copiar enlace para compartir">
-      icono: copied -> Check (verde) | error -> AlertCircle (ámbar) | idle -> Share2
-```
-
-### C. Conexión en `App.tsx`
-```text
-handleShareActiveSong = useCallback(async () =>
-  si !activeBaseSong: retornar false
-  url = generateSongShareUrl(activeBaseSong.id, activeSedeId)
-  retornar await copyTextToClipboard(url)
-, [activeBaseSong, activeSedeId])
-
-Pasar onShareSong={handleShareActiveSong} a <MusicianView> y <ReaderView>.
-```
-
-### D. Apertura del enlace (`App.tsx`, `checkSharedUrl`)
-```text
-En checkSharedUrl, además de '#repertorio=':
-  shared = parseSongShareHash(window.location.hash)
-  si shared:
-    si shared.sedeId !== activeSedeRef.current: await handleSelectSede(shared.sedeId)
-    existe = await db.songs.get(shared.songId)
-    si !existe y navigator.onLine:
-      await syncCatalogAndSede(shared.sedeId, { force: true })
-    setSelectedSongId(shared.songId); setIsExplicitSongSelection(true)
-    setSetlistNavContext(null); setActiveTab('catalog'); setMobileView('detail')
-    window.history.replaceState(null, '', window.location.pathname)
-```
-Nota: `checkSharedUrl` está dentro de un `useEffect` con dependencia `[runSync]`; `handleSelectSede` depende de `selectedSongId`, por lo que se accede mediante `useRef` (`handleSelectSedeRef`) para no re-registrar listeners.
-
-### E. Retiro de la luna (`MusicianView.tsx`)
-```text
-- Eliminar import de Sun y Moon (L8-9) y de useWakeLock (L18).
-- Eliminar línea L60 (const {...} = useWakeLock()).
-- Eliminar bloque {isWakeLockSupported && (<button ...>)} (L124-138) y actualizar el comentario L122.
-- El hook src/hooks/useWakeLock.ts y tests/wakeLock.test.ts se conservan sin uso en UI (no se borran en este cambio; mock en stabilization.test.ts queda inofensivo).
-```
+---
 
 ## 3. Impacto
-- **Modificados:** `src/services/urlSharing.ts`, `src/components/ReaderView.tsx`, `src/components/MusicianView.tsx`, `src/App.tsx`, `tests/stabilization.test.ts`, `tests/urlSharing.test.ts`.
-- **Sin cambios:** BD (Dexie), backend, catálogo, `SPECIFICATIONS.md` (se puede añadir una línea en §5.1 si lo apruebas).
-- **Riesgo bajo.** El único cambio de comportamiento global es que un enlace `#cancion=` puede cambiar la sede activa del receptor.
+- **Nuevos archivos en `public/`:**
+  - `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, `public/apple-touch-icon.png`, `public/favicon.ico`.
+- **Archivos de configuración / raíz:**
+  - `vite.config.ts`: `includeAssets`, `manifest.id`, `manifest.lang`, colores `#0e1012`, e íconos separados (`any` y `maskable`).
+  - `index.html`: enlaces a `/favicon.ico`, `/pwa-192x192.png`, `/apple-touch-icon.png` y `theme-color: #0e1012`.
+- **Código fuente y pruebas:**
+  - `src/services/preferencesService.ts`: tipo `BeforeInstallPromptEvent` y helpers `isAppStandalone` / `canShowInstallPromptButton`.
+  - `src/App.tsx`: captura discreta de `beforeinstallprompt` / `appinstalled` y botón pill `Instalar` en el header.
+  - `tests/stabilization.test.ts`: pruebas de validación de existencia y dimensiones válidas en `manifest`/archivos generados y de lógica `isAppStandalone` / `canShowInstallPromptButton`.
 
-## 4. Ubicación Exacta
+---
 
-| Archivo | Símbolo | Líneas | Cambio |
+## 4. Ubicación Exacta de Modificaciones
+
+| Archivo | Símbolo / Sección | Referencia exacta de líneas | Cambio a realizar |
 | :--- | :--- | :--- | :--- |
-| `src/services/urlSharing.ts` | tras `generateWhatsAppLink` | después de L109 | Añadir `generateSongShareUrl` y `parseSongShareHash`. |
-| `src/components/ReaderView.tsx` | imports, props, estado, barra | L2-9, L16-25, L47, L107-122 | Importar `Share2, Check, AlertCircle`; prop `onShareSong`; `shareStatus`; botón entre Favorito y Proyección. |
-| `src/components/MusicianView.tsx` | imports, props, hook, barra | L2-12, L18, L24-34, L60, L122-155 | Quitar `Sun, Moon, useWakeLock` y botón WakeLock; añadir prop `onShareSong`, `shareStatus` y botón compartir. |
-| `src/App.tsx` | `checkSharedUrl` | L198-233 | Añadir rama `#cancion=` (pseudocódigo D). |
-| `src/App.tsx` | nuevo `handleShareActiveSong` + `handleSelectSedeRef` | cerca de L505 (junto a `handleOpenBackupModal`) | `useCallback` descrito en C y ref para `handleSelectSede`. |
-| `src/App.tsx` | `<MusicianView>` / `<ReaderView>` | L906 y L929 | Pasar `onShareSong={handleShareActiveSong}`. |
-| `tests/urlSharing.test.ts` | nuevo caso | al final | Roundtrip `generateSongShareUrl` → `parseSongShareHash` (con/sin sede, ID con caracteres especiales). |
-| `tests/stabilization.test.ts` | nuevo caso `[V2-Compartir]` | tras el último `it` | `ReaderView` y `MusicianView` renderizan `aria-label="Copiar enlace de la canción"` con `onShareSong`; no lo renderizan sin la prop; `MusicianView` ya no contiene el label `Evitar que la pantalla se apague`. |
-
-## 5. Verificación
-`npx vitest run` y `npm run build` (0 errores TypeScript), más prueba manual: copiar enlace en sede Palestina, abrirlo en ventana privada y comprobar sede, título y tono.
+| `public/*` | Activos estáticos PWA | Directorio nuevo en raíz | Generar `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, `apple-touch-icon.png` y `favicon.ico` desde la imagen subida. |
+| `vite.config.ts` | Configuración `VitePWA({ ... })` | Líneas `19-47` | Actualizar `includeAssets`, añadir `id: '/'`, `lang: 'es'`, colores `#0e1012` y separar íconos `any` y `maskable`. |
+| `index.html` | `<head>` y `<body>` | Líneas `5-15` | Reemplazar `/vite.svg` por `/favicon.ico`, `/pwa-192x192.png`, añadir `/apple-touch-icon.png`, `theme-color: #0e1012` y fondo `#0e1012`. |
+| `src/services/preferencesService.ts` | Helpers PWA | Final del archivo (`L330+`) | Exportar `BeforeInstallPromptEvent`, `isAppStandalone` y `canShowInstallPromptButton`. |
+| `src/App.tsx` | Estado PWA, `useEffect` y `<header>` | `L4-L35`, `L155-L165`, `L535+`, `L980-L1000` | Capturar `beforeinstallprompt` y `appinstalled`, y mostrar píldora discreta `"Instalar"` solo cuando corresponda. |
+| `tests/stabilization.test.ts` | Nuevo caso `[V7-PWAInstall]` | Final del archivo (`L1345+`) | Verificar `isAppStandalone`, `canShowInstallPromptButton` y presencia de los íconos declarados en `public/`. |

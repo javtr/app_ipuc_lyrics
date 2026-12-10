@@ -13,13 +13,29 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Star
+  Star,
+  Download
 } from 'lucide-react';
 import { db, initializeDatabase } from './db';
 import { AdminSession, BaseSong, SedeProfile, SyncStatus } from './types';
 import { isSongVisibleInSede } from './services/songResolver';
 import { copyTextToClipboard, decompressSetlist, generateSongShareUrl, parseSongShareHash } from './services/urlSharing';
 import { checkAndRequestStoragePersistence } from './services/backupService';
+import {
+  AppOverlayKey,
+  BeforeInstallPromptEvent,
+  canShowInstallPromptButton,
+  exitAppFullscreen,
+  hasBrowserUserActivation,
+  isAppStandalone,
+  loadSavedNavState,
+  PersistedNavState,
+  pushHistoryGuardPair,
+  requestAppFullscreen,
+  resolvePopStateNavigation,
+  sanitizeNavState,
+  saveNavState
+} from './services/preferencesService';
 import {
   CATALOG_PAGE_SIZE,
   buildIndexedCatalog,
@@ -59,16 +75,64 @@ import { ConfirmDialogModal } from './components/ConfirmDialogModal';
 
 const ACTIVE_SEDE_STORAGE_KEY = 'app_lyrics_active_sede';
 
+function normalizeNavSnapshot(raw: unknown): PersistedNavState {
+  const clean = sanitizeNavState(raw);
+  return {
+    activeTab: clean.activeTab ?? 'catalog',
+    selectedSongId: clean.selectedSongId ?? 'sublime-gracia',
+    isExplicitSongSelection: clean.isExplicitSongSelection ?? false,
+    mobileView: clean.mobileView ?? 'list',
+    selectedSetlistId: clean.selectedSetlistId ?? null,
+    setlistNavContext: clean.setlistNavContext ?? null
+  };
+}
+
+function buildNavHistoryKey(nav: PersistedNavState): string {
+  return JSON.stringify([
+    nav.activeTab,
+    nav.selectedSongId,
+    nav.isExplicitSongSelection,
+    nav.mobileView,
+    nav.selectedSetlistId,
+    nav.setlistNavContext
+      ? `${nav.setlistNavContext.setlistId}:${nav.setlistNavContext.itemIndex}`
+      : null
+  ]);
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<'catalog' | 'setlists'>('catalog');
+  const [initialNav] = useState<Partial<PersistedNavState>>(() => {
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash;
+      if (hash.startsWith('#cancion=') || hash.startsWith('#repertorio=')) {
+        return {};
+      }
+    }
+    return loadSavedNavState() ?? {};
+  });
+
+  const [activeTab, setActiveTab] = useState<'catalog' | 'setlists'>(
+    initialNav.activeTab ?? 'catalog'
+  );
   const [activeSedeId, setActiveSedeId] = useState<string>(() => {
     return localStorage.getItem(ACTIVE_SEDE_STORAGE_KEY) || 'general';
   });
-  const [selectedSetlistId, setSelectedSetlistId] = useState<string | null>(null);
-  const [setlistNavContext, setSetlistNavContext] = useState<SetlistSelectionContext | null>(null);
-  const [selectedSongId, setSelectedSongId] = useState<string>('sublime-gracia');
-  const [isExplicitSongSelection, setIsExplicitSongSelection] = useState<boolean>(false);
-  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
+  const [selectedSetlistId, setSelectedSetlistId] = useState<string | null>(
+    initialNav.selectedSetlistId ?? null
+  );
+  const [setlistNavContext, setSetlistNavContext] = useState<SetlistSelectionContext | null>(
+    initialNav.setlistNavContext ?? null
+  );
+  const [selectedSongId, setSelectedSongId] = useState<string>(
+    initialNav.selectedSongId ?? 'sublime-gracia'
+  );
+  const [isExplicitSongSelection, setIsExplicitSongSelection] = useState<boolean>(
+    initialNav.isExplicitSongSelection ?? false
+  );
+  const [mobileView, setMobileView] = useState<'list' | 'detail'>(
+    initialNav.mobileView ?? 'list'
+  );
+  const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
   const [isProjectionMode, setIsProjectionMode] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -98,6 +162,8 @@ export function App() {
   const [isMusicianMode, setIsMusicianMode] = useState<boolean>(() => {
     return localStorage.getItem('app_lyrics_musician_mode') === 'true';
   });
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => isAppStandalone());
 
   const activeSedeRef = useRef(activeSedeId);
   activeSedeRef.current = activeSedeId;
@@ -106,6 +172,94 @@ export function App() {
   const letterSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const catalogTopRef = useRef<HTMLDivElement | null>(null);
   const catalogListRef = useRef<HTMLDivElement | null>(null);
+
+  const navSnapshotRef = useRef<PersistedNavState>({
+    activeTab,
+    selectedSongId,
+    isExplicitSongSelection,
+    mobileView,
+    selectedSetlistId,
+    setlistNavContext
+  });
+  navSnapshotRef.current = {
+    activeTab,
+    selectedSongId,
+    isExplicitSongSelection,
+    mobileView,
+    selectedSetlistId,
+    setlistNavContext
+  };
+
+  const overlaySnapshotRef = useRef({
+    showExitConfirm,
+    favoriteConfirmSong,
+    isEditorOpen,
+    isProjectionMode,
+    correctionSong,
+    isSedeSelectorOpen,
+    isAuthModalOpen,
+    isBackupModalOpen
+  });
+  overlaySnapshotRef.current = {
+    showExitConfirm,
+    favoriteConfirmSong,
+    isEditorOpen,
+    isProjectionMode,
+    correctionSong,
+    isSedeSelectorOpen,
+    isAuthModalOpen,
+    isBackupModalOpen
+  };
+
+  const hasArmedGuardRef = useRef(false);
+  const hasActivatedGuardRef = useRef(false);
+  const isExitingAppRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const isHistoryRestoringRef = useRef(false);
+  const ignoreNextPopstateRef = useRef(false);
+  const wasAnyOverlayOpenRef = useRef(false);
+  const lastPushedNavKeyRef = useRef<string | null>(null);
+
+  const reanchorRootGuard = useCallback(() => {
+    if (typeof window === 'undefined' || isExitingAppRef.current) return false;
+    const currentUrl =
+      window.location.pathname + window.location.search + window.location.hash;
+    const currentNav = normalizeNavSnapshot(navSnapshotRef.current);
+    const ok = pushHistoryGuardPair(currentUrl, currentNav);
+    if (ok) {
+      hasArmedGuardRef.current = true;
+      lastPushedNavKeyRef.current = buildNavHistoryKey(currentNav);
+    }
+    return ok;
+  }, []);
+
+  const ensureHistoryGuardArmed = useCallback(
+    (requireActivation: boolean = false) => {
+      if (typeof window === 'undefined' || isExitingAppRef.current) return;
+      const hash = window.location.hash;
+      if (hash.startsWith('#cancion=') || hash.startsWith('#repertorio=')) return;
+
+      const activated = hasBrowserUserActivation();
+      if (requireActivation && !activated) return;
+      if (hasActivatedGuardRef.current) return;
+      if (!activated && hasArmedGuardRef.current) return;
+
+      if (reanchorRootGuard() && activated) {
+        hasActivatedGuardRef.current = true;
+      }
+    },
+    [reanchorRootGuard]
+  );
+
+  const enterProjectionMode = useCallback(() => {
+    requestAppFullscreen();
+    setIsProjectionMode(true);
+  }, []);
+
+  const closeProjectionMode = useCallback(() => {
+    exitAppFullscreen();
+    setIsProjectionMode(false);
+  }, []);
 
   const toggleMusicianMode = () => {
     const nextMode = !isMusicianMode;
@@ -202,7 +356,7 @@ export function App() {
     const checkSharedUrl = async () => {
       const sharedSong = parseSongShareHash(window.location.hash);
       if (sharedSong) {
-        window.history.replaceState(null, '', window.location.pathname);
+        window.history.replaceState(window.history.state, '', window.location.pathname);
         if (sharedSong.sedeId !== activeSedeRef.current) {
           await handleSelectSedeRef.current(sharedSong.sedeId);
         }
@@ -217,6 +371,7 @@ export function App() {
         setSetlistNavContext(null);
         setActiveTab('catalog');
         setMobileView('detail');
+        ensureHistoryGuardArmed(false);
         return;
       }
 
@@ -244,11 +399,12 @@ export function App() {
           }
 
           setImportNotification(notification);
-          window.history.replaceState(null, '', window.location.pathname);
+          window.history.replaceState(window.history.state, '', window.location.pathname);
           if (importTimerRef.current) {
             clearTimeout(importTimerRef.current);
           }
           importTimerRef.current = window.setTimeout(() => setImportNotification(null), 5000);
+          ensureHistoryGuardArmed(false);
         }
       }
     };
@@ -265,12 +421,235 @@ export function App() {
         clearTimeout(importTimerRef.current);
       }
     };
-  }, [runSync]);
+  }, [runSync, ensureHistoryGuardArmed]);
+
+  // Escudo de historial Android (botón Atrás inteligente + confirmación obligatoria al salir)
+  useEffect(() => {
+    ensureHistoryGuardArmed(false);
+
+    const handleActivationGesture = () => {
+      ensureHistoryGuardArmed(true);
+      if (hasActivatedGuardRef.current) {
+        window.removeEventListener('click', handleActivationGesture, { capture: true });
+        window.removeEventListener('pointerup', handleActivationGesture, { capture: true });
+        window.removeEventListener('touchend', handleActivationGesture, { capture: true });
+        window.removeEventListener('keydown', handleActivationGesture, { capture: true });
+      }
+    };
+
+    window.addEventListener('click', handleActivationGesture, { capture: true, passive: true });
+    window.addEventListener('pointerup', handleActivationGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', handleActivationGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleActivationGesture, { capture: true, passive: true });
+
+    const handlePopState = (event: PopStateEvent) => {
+      const ov = overlaySnapshotRef.current;
+      const openOverlay: AppOverlayKey | null = ov.favoriteConfirmSong
+        ? 'favoriteConfirmSong'
+        : ov.isEditorOpen
+          ? 'isEditorOpen'
+          : ov.isProjectionMode
+            ? 'isProjectionMode'
+            : ov.correctionSong
+              ? 'correctionSong'
+              : ov.isSedeSelectorOpen
+                ? 'isSedeSelectorOpen'
+                : ov.isAuthModalOpen
+                  ? 'isAuthModalOpen'
+                  : ov.isBackupModalOpen
+                    ? 'isBackupModalOpen'
+                    : null;
+
+      const resolution = resolvePopStateNavigation({
+        ignoreNextPopstate: ignoreNextPopstateRef.current,
+        isExitingApp: isExitingAppRef.current,
+        showExitConfirm: ov.showExitConfirm,
+        openOverlay,
+        eventState: event.state
+      });
+
+      if (ignoreNextPopstateRef.current) {
+        ignoreNextPopstateRef.current = false;
+      }
+
+      switch (resolution.kind) {
+        case 'ignore':
+          return;
+        case 'close_overlay': {
+          const closeOverlayMap: Record<AppOverlayKey, () => void> = {
+            favoriteConfirmSong: () => setFavoriteConfirmSong(null),
+            isEditorOpen: () => setIsEditorOpen(false),
+            isProjectionMode: closeProjectionMode,
+            correctionSong: () => setCorrectionSong(null),
+            isSedeSelectorOpen: () => setIsSedeSelectorOpen(false),
+            isAuthModalOpen: () => setIsAuthModalOpen(false),
+            isBackupModalOpen: () => setIsBackupModalOpen(false)
+          };
+          closeOverlayMap[resolution.overlay]();
+          return;
+        }
+        case 'restore_nav': {
+          const restoredNav = normalizeNavSnapshot(resolution.nav);
+          const restoredKey = buildNavHistoryKey(restoredNav);
+          const currentKey = buildNavHistoryKey(navSnapshotRef.current);
+
+          lastPushedNavKeyRef.current = restoredKey;
+          if (restoredKey !== currentKey) {
+            isHistoryRestoringRef.current = true;
+            setActiveTab(restoredNav.activeTab);
+            setSelectedSongId(restoredNav.selectedSongId);
+            setIsExplicitSongSelection(restoredNav.isExplicitSongSelection);
+            setMobileView(restoredNav.mobileView);
+            setSelectedSetlistId(restoredNav.selectedSetlistId);
+            setSetlistNavContext(restoredNav.setlistNavContext);
+          }
+          return;
+        }
+        case 'keep_exit_modal':
+        case 'prompt_exit': {
+          reanchorRootGuard();
+          setShowExitConfirm(true);
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('click', handleActivationGesture, { capture: true });
+      window.removeEventListener('pointerup', handleActivationGesture, { capture: true });
+      window.removeEventListener('touchend', handleActivationGesture, { capture: true });
+      window.removeEventListener('keydown', handleActivationGesture, { capture: true });
+      window.removeEventListener('popstate', handlePopState);
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, [ensureHistoryGuardArmed, reanchorRootGuard, closeProjectionMode]);
+
+  // Empujar o limpiar entrada temporal de historial cuando se abre/cierra un modal o proyección
+  const anySubOverlayOpen = Boolean(
+    favoriteConfirmSong ||
+      isEditorOpen ||
+      isProjectionMode ||
+      correctionSong ||
+      isSedeSelectorOpen ||
+      isAuthModalOpen ||
+      isBackupModalOpen
+  );
+
+  useEffect(() => {
+    if (anySubOverlayOpen && !wasAnyOverlayOpenRef.current) {
+      ensureHistoryGuardArmed();
+      if (hasArmedGuardRef.current && !window.history.state?.__appLyricsOverlay) {
+        const currentUrl =
+          window.location.pathname + window.location.search + window.location.hash;
+        try {
+          window.history.pushState({ __appLyricsOverlay: true }, '', currentUrl);
+        } catch {
+          // Ignora errores de history
+        }
+      }
+    } else if (!anySubOverlayOpen && wasAnyOverlayOpenRef.current) {
+      if (window.history.state?.__appLyricsOverlay) {
+        ignoreNextPopstateRef.current = true;
+        window.history.back();
+      }
+    }
+    wasAnyOverlayOpenRef.current = anySubOverlayOpen;
+  }, [anySubOverlayOpen, ensureHistoryGuardArmed]);
+
+  // Persistir ubicación actual al recargar y registrar transiciones de navegación en history
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#cancion=') || hash.startsWith('#repertorio=')) {
+      return;
+    }
+
+    const currentNav = normalizeNavSnapshot({
+      activeTab,
+      selectedSongId,
+      isExplicitSongSelection,
+      mobileView,
+      selectedSetlistId,
+      setlistNavContext
+    });
+    saveNavState(currentNav);
+
+    const nextKey = buildNavHistoryKey(currentNav);
+
+    if (isHistoryRestoringRef.current) {
+      isHistoryRestoringRef.current = false;
+      lastPushedNavKeyRef.current = nextKey;
+      return;
+    }
+
+    if (hasArmedGuardRef.current && nextKey !== lastPushedNavKeyRef.current) {
+      const currentUrl =
+        window.location.pathname + window.location.search + window.location.hash;
+      try {
+        window.history.pushState({ __appLyricsNav: true, nav: currentNav }, '', currentUrl);
+        lastPushedNavKeyRef.current = nextKey;
+      } catch {
+        // Ignora errores de history
+      }
+    }
+  }, [
+    activeTab,
+    selectedSongId,
+    isExplicitSongSelection,
+    mobileView,
+    selectedSetlistId,
+    setlistNavContext
+  ]);
+
+  // Captura discreta del evento nativo beforeinstallprompt cuando la app aún no está instalada
+  useEffect(() => {
+    if (typeof window === 'undefined' || isAppStandalone()) return;
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setDeferredInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsAppInstalled(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallAppClick = async () => {
+    if (!deferredInstallPrompt) return;
+    try {
+      await deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+    } catch {
+      // Ignorar cancelación del usuario o fallo del prompt nativo
+    } finally {
+      setDeferredInstallPrompt(null);
+    }
+  };
+
+  const showInstallButton = canShowInstallPromptButton(
+    Boolean(deferredInstallPrompt),
+    isAppStandalone(),
+    isAppInstalled
+  );
 
   // Consultas reactivas a IndexedDB con Dexie
   const songs = useLiveQuery(() => db.songs.toArray()) || [];
   const overrides = useLiveQuery(() => db.overrides.toArray()) || [];
-  const setlists = useLiveQuery(() => db.setlists.toArray()) || [];
+  const setlistsQuery = useLiveQuery(() => db.setlists.toArray());
+  const isSetlistsLoaded = setlistsQuery !== undefined;
+  const setlists = setlistsQuery || [];
   const pendingSyncItems = useLiveQuery(() => db.pendingSync.toArray()) || [];
   const favorites = useLiveQuery(() => db.favorites.toArray()) || [];
   const favoriteIds = useMemo(() => new Set(favorites.map(f => f.songId)), [favorites]);
@@ -422,12 +801,13 @@ export function App() {
               if (nextSetlistSongIndex !== -1) navigateToSetlistIndex(nextSetlistSongIndex);
             },
             onReturnToSetlist: () => {
+              closeProjectionMode();
               setSelectedSetlistId(activeNavSetlist.id);
               setActiveTab('setlists');
             }
           }
         : undefined,
-    [activeNavSetlist, setlistNavContext, prevSetlistSongIndex, nextSetlistSongIndex]
+    [activeNavSetlist, setlistNavContext, prevSetlistSongIndex, nextSetlistSongIndex, closeProjectionMode]
   );
 
   const openEditorForActiveSong = () => {
@@ -565,28 +945,28 @@ export function App() {
   );
 
   return (
-    <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-[100dvh] app-ambient-bg text-neutral-100 flex flex-col">
       {/* Barra de Notificación de Importación */}
       {importNotification && (
-        <div className="bg-emerald-600 text-white text-xs sm:text-sm font-semibold py-2.5 px-4 text-center shadow-lg flex items-center justify-center gap-2">
+        <div className="bg-[#1db954] text-[#0e1012] text-xs sm:text-sm font-bold py-2.5 px-4 text-center shadow-lg flex items-center justify-center gap-2">
           <Share2 className="w-4 h-4" />
           <span>{importNotification}</span>
         </div>
       )}
 
       {/* Barra de Navegación Superior (Desplazable para maximizar área móvil) */}
-      <header className="relative z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800">
+      <header className="relative z-40 bg-[#0e1012]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo y Nombre */}
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-950 shrink-0">
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1db954] flex items-center justify-center shadow-[0_0_16px_rgba(29,185,84,0.28)] shrink-0">
+              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-[#0e1012]" strokeWidth={2.4} />
             </div>
             <div>
               <span className="font-extrabold text-sm sm:text-lg text-white tracking-tight flex items-center gap-1.5">
                 IPUC Lyrics
               </span>
-              <span className="hidden sm:block text-[10px] text-slate-400 font-medium">
+              <span className="hidden sm:block text-[10px] text-[#b3b3b3] font-medium">
                 Alabanza & Medios Audiovisuales
               </span>
             </div>
@@ -594,16 +974,16 @@ export function App() {
 
           {/* Navegación por pestañas (Desktop) y selector de sede */}
           <div className="flex items-center gap-2 sm:gap-4">
-            <nav className="hidden lg:flex items-center p-1 bg-slate-900 border border-slate-800 rounded-xl">
+            <nav className="hidden lg:flex items-center p-1 glass-surface rounded-full">
               <button
                 onClick={() => {
                   setActiveTab('catalog');
                   setSetlistNavContext(null);
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all duration-150 ${
                   activeTab === 'catalog'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-white text-[#0e1012] font-bold shadow-sm'
+                    : 'text-[#b3b3b3] hover:text-white font-semibold'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -612,10 +992,10 @@ export function App() {
 
               <button
                 onClick={() => setActiveTab('setlists')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all duration-150 ${
                   activeTab === 'setlists'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-white text-[#0e1012] font-bold shadow-sm'
+                    : 'text-[#b3b3b3] hover:text-white font-semibold'
                 }`}
               >
                 <ListMusic className="w-3.5 h-3.5" />
@@ -644,17 +1024,31 @@ export function App() {
               }}
             />
 
+            {/* Botón discreto de instalación PWA (solo visible cuando el navegador lo habilita) */}
+            {showInstallButton && (
+              <button
+                type="button"
+                onClick={handleInstallAppClick}
+                title="Instalar IPUC Lyrics como aplicación"
+                aria-label="Instalar aplicación"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full glass-surface border-[#1db954]/35 text-[#1ed760] hover:bg-[#1db954]/15 hover:text-white text-xs font-semibold transition-all duration-150 active:scale-[0.97] shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Instalar</span>
+              </button>
+            )}
+
             {/* Conmutador Global Modo Músico / Modo Lector */}
             <button
               onClick={toggleMusicianMode}
               title={isMusicianMode ? 'Desactivar modo músico (Ver solo letra lírica)' : 'Activar modo músico (Ver acordes y teoría musical)'}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-all duration-150 active:scale-[0.97] shrink-0 ${
                 isMusicianMode
-                  ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500 shadow-sm shadow-emerald-950'
-                  : 'bg-slate-900/90 text-slate-400 border-slate-700 hover:text-white'
+                  ? 'bg-[#1db954]/15 text-[#1ed760] border-[#1db954]/45 shadow-[0_0_12px_rgba(29,185,84,0.18)]'
+                  : 'glass-surface text-[#b3b3b3] hover:text-white'
               }`}
             >
-              <Music className={`w-3.5 h-3.5 ${isMusicianMode ? 'text-emerald-400' : 'text-slate-400'}`} />
+              <Music className={`w-3.5 h-3.5 ${isMusicianMode ? 'text-[#1ed760]' : 'text-[#b3b3b3]'}`} />
               <span className="hidden sm:inline">
                 {isMusicianMode ? 'Modo Músico' : 'Modo Lector'}
               </span>
@@ -676,20 +1070,20 @@ export function App() {
               {/* Barra de Búsqueda y Botón Nueva Canción (solo con sesión autorizada) */}
               <div ref={catalogTopRef} className="flex items-center gap-2 scroll-mt-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#b3b3b3] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Buscar por título o parte de la letra..."
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-9 py-2 sm:py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full pl-10 pr-9 py-2 sm:py-2.5 bg-white/[0.07] border border-white/[0.09] rounded-full text-xs sm:text-sm text-white placeholder-[#7a7a7a] focus:outline-none focus:border-[#1ed760]/70 focus:bg-white/[0.09] transition-colors"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Limpiar búsqueda"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white transition-colors"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#b3b3b3] hover:text-white transition-colors"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -699,9 +1093,9 @@ export function App() {
                   <button
                     onClick={openCreateSongEditor}
                     title="Crear nueva canción"
-                    className="flex items-center gap-1 px-3 py-2 sm:py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shrink-0 shadow-sm transition-colors"
+                    className="flex items-center gap-1 px-3.5 py-2 sm:py-2.5 bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] rounded-full text-xs font-bold shrink-0 shadow-[0_0_14px_rgba(29,185,84,0.25)] transition-all duration-150 active:scale-[0.97]"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4" strokeWidth={2.5} />
                     <span className="hidden sm:inline">Nueva</span>
                   </button>
                 )}
@@ -723,7 +1117,7 @@ export function App() {
               {/* Lista de Canciones Paginada (máx. 30 por página) y Agrupada Alfabéticamente */}
               <div
                 ref={catalogListRef}
-                className="bg-slate-900/60 border border-slate-800 rounded-2xl p-1.5 sm:p-2 space-y-2 lg:max-h-[calc(100vh-320px)] lg:overflow-y-auto"
+                className="bg-[#16181c]/95 border border-white/[0.11] rounded-2xl p-1.5 sm:p-2 space-y-2 shadow-lg shadow-black/25 lg:max-h-[calc(100vh-320px)] lg:overflow-y-auto"
               >
                 {groupedPageCatalog.map(group => (
                   <div
@@ -731,13 +1125,13 @@ export function App() {
                     ref={el => {
                       letterSectionRefs.current[group.letter] = el;
                     }}
-                    className="space-y-1 scroll-mt-2"
+                    className="divide-y divide-white/[0.06] scroll-mt-2"
                   >
-                    <div className="sticky top-0 z-10 px-2.5 py-1 rounded-lg bg-slate-950/90 backdrop-blur-sm border-b border-slate-800/80 flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-emerald-400 tracking-wide">
+                    <div className="sticky top-0 z-10 px-2.5 py-1 rounded-lg bg-[#0e1012]/90 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-[#1ed760] tracking-wide">
                         {group.letter}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-medium">
+                      <span className="text-[10px] text-[#7a7a7a] font-medium">
                         {group.items.length}
                       </span>
                     </div>
@@ -758,13 +1152,13 @@ export function App() {
                             setSetlistNavContext(null);
                             setMobileView('detail');
                           }}
-                          className={`group p-3 rounded-xl cursor-pointer transition-all flex items-center justify-between active:scale-[0.99] ${
+                          className={`group px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-150 flex items-center justify-between gap-2 active:scale-[0.98] ${
                             isSelected
-                              ? 'bg-slate-800 border border-emerald-600/40 text-white shadow-md'
-                              : 'hover:bg-slate-800/80 text-slate-300 hover:text-white'
+                              ? 'bg-white/[0.11] text-white ring-1 ring-[#1db954]/45'
+                              : 'hover:bg-white/[0.06] text-neutral-200 hover:text-white'
                           }`}
                         >
-                          <div className="flex-1 min-w-0 pr-2">
+                          <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
                               {isFav && (
                                 <Star
@@ -772,15 +1166,15 @@ export function App() {
                                   className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0"
                                 />
                               )}
-                              <h4 className="text-sm font-semibold truncate">{resolvedItem.title}</h4>
+                              <h4 className="text-sm font-semibold truncate text-white">{resolvedItem.title}</h4>
                               {showSedeBadge && (
                                 <span
                                   title="Versión o canción exclusiva de esta sede"
-                                  className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                                  className="w-2 h-2 rounded-full bg-[#1ed760] shrink-0"
                                 />
                               )}
                             </div>
-                            <p className="text-xs text-slate-400 truncate mt-0.5">
+                            <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
                               {openingLine || 'Sin letra registrada'}
                             </p>
                           </div>
@@ -788,13 +1182,13 @@ export function App() {
                           {(isMusicianMode || showSedeBadge) && (
                             <div className="flex items-center gap-1 shrink-0">
                               {isMusicianMode && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-neutral-200 border border-white/[0.08] font-bold">
                                   {resolvedItem.key}
                                 </span>
                               )}
 
                               {showSedeBadge && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-medium">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1db954]/15 text-[#1ed760] border border-[#1db954]/30 font-semibold">
                                   Sede
                                 </span>
                               )}
@@ -807,23 +1201,23 @@ export function App() {
                 ))}
 
                 {filteredCatalog.length === 0 && (
-                  <div className="py-8 px-4 text-center text-xs text-slate-400 space-y-2.5">
+                  <div className="py-8 px-4 text-center text-xs text-[#b3b3b3] space-y-2.5">
                     {showFavoritesOnly && !deferredSearchQuery.trim() ? (
                       <>
-                        <Star className="w-6 h-6 text-amber-400/70 mx-auto" />
+                        <Star className="w-6 h-6 text-amber-400/75 mx-auto" />
                         <p className="leading-relaxed">
                           Aún no tienes canciones favoritas guardadas en este dispositivo. Entra a cualquier canción y toca el ícono de estrella para guardarla.
                         </p>
                         <button
                           type="button"
                           onClick={() => setShowFavoritesOnly(false)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition-colors"
+                          className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-[#1ed760] font-semibold transition-colors"
                         >
                           Ver todas las canciones
                         </button>
                       </>
                     ) : (
-                      <p className="text-slate-500">No se encontraron canciones que coincidan.</p>
+                      <p className="text-[#7a7a7a]">No se encontraron canciones que coincidan.</p>
                     )}
                   </div>
                 )}
@@ -831,23 +1225,23 @@ export function App() {
 
               {/* Controles de Paginación (30 canciones por página) */}
               {filteredCatalog.length > 0 && (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-2xl glass-surface text-xs">
                   <button
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => goToPage(safePage - 1)}
                     aria-label="Página anterior"
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold disabled:opacity-35 disabled:cursor-default transition-colors"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-neutral-100 font-semibold disabled:opacity-35 disabled:cursor-default transition-all duration-150 active:scale-[0.97]"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Anterior</span>
                   </button>
 
                   <div className="text-center leading-tight">
-                    <span className="block text-[11px] font-bold text-slate-200">
+                    <span className="block text-[11px] font-bold text-white">
                       Pág. {safePage} de {totalPages}
                     </span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-[#b3b3b3]">
                       {startIndex + 1}–{endIndex} de {filteredCatalog.length}
                     </span>
                   </div>
@@ -857,7 +1251,7 @@ export function App() {
                     disabled={safePage >= totalPages}
                     onClick={() => goToPage(safePage + 1)}
                     aria-label="Página siguiente"
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold disabled:opacity-35 disabled:cursor-default transition-colors"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-neutral-100 font-semibold disabled:opacity-35 disabled:cursor-default transition-all duration-150 active:scale-[0.97]"
                   >
                     <span>Siguiente</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -866,23 +1260,23 @@ export function App() {
               )}
 
               {/* Panel Lateral de Sede y Sincronización para Escritorio (móvil usa la barra inferior) */}
-              <div className="p-3 sm:p-4 rounded-xl bg-slate-900/40 border border-slate-800/80 text-xs text-slate-400 space-y-2.5 hidden lg:block">
+              <div className="p-3 sm:p-4 rounded-2xl glass-surface text-xs text-[#b3b3b3] space-y-2.5 hidden lg:block">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-300">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                  <div className="flex items-center gap-1.5 font-semibold text-neutral-200">
+                    <Sparkles className="w-3.5 h-3.5 text-[#1ed760]" />
                     <span>Congregación Activa</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsSedeSelectorOpen(true)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-emerald-300 transition-colors"
+                    className="flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.08] text-[11px] font-semibold text-[#1ed760] transition-colors"
                   >
                     <Church className="w-3 h-3" />
                     <span>Cambiar / Sincronizar</span>
                   </button>
                 </div>
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  Sede actual: <strong className="text-emerald-400">{currentSedeProfile.name}</strong>.
+                <p className="text-[11px] leading-relaxed text-[#7a7a7a]">
+                  Sede actual: <strong className="text-[#1ed760]">{currentSedeProfile.name}</strong>.
                 </p>
               </div>
             </div>
@@ -946,7 +1340,7 @@ export function App() {
                             })
                         : undefined
                     }
-                    onEnterProjection={() => setIsProjectionMode(true)}
+                    onEnterProjection={enterProjectionMode}
                     onBackToCatalog={() => {
                       setSetlistNavContext(null);
                       setMobileView('list');
@@ -970,7 +1364,7 @@ export function App() {
                             })
                         : undefined
                     }
-                    onEnterProjection={() => setIsProjectionMode(true)}
+                    onEnterProjection={enterProjectionMode}
                     onBackToCatalog={() => {
                       setSetlistNavContext(null);
                       setMobileView('list');
@@ -997,6 +1391,7 @@ export function App() {
             activeSedeId={activeSedeId}
             sedesList={sedesList}
             savedSetlists={setlists}
+            isSetlistsLoaded={isSetlistsLoaded}
             isMusicianMode={isMusicianMode}
             favoriteIds={favoriteIds}
             precomputedCatalog={indexedCatalog}
@@ -1027,7 +1422,8 @@ export function App() {
       {isProjectionMode && activeDisplaySong && (
         <ProjectionView
           song={activeDisplaySong}
-          onClose={() => setIsProjectionMode(false)}
+          setlistNav={setlistNav}
+          onClose={closeProjectionMode}
         />
       )}
 
@@ -1147,6 +1543,41 @@ export function App() {
           } finally {
             setIsSavingFavorite(false);
           }
+        }}
+      />
+
+      {/* Confirmación para evitar salida accidental con el botón Atrás */}
+      <ConfirmDialogModal
+        isOpen={showExitConfirm}
+        title="¿Salir de IPUC Lyrics?"
+        message="¿Deseas salir de la aplicación o continuar aquí?"
+        confirmLabel="Salir"
+        cancelLabel="Continuar aquí"
+        variant="exit"
+        onCancel={() => {
+          setShowExitConfirm(false);
+          if (!window.history.state?.__appLyricsNav) {
+            reanchorRootGuard();
+          }
+        }}
+        onConfirm={() => {
+          isExitingAppRef.current = true;
+          setShowExitConfirm(false);
+          hasArmedGuardRef.current = false;
+          hasActivatedGuardRef.current = false;
+          if (window.history.state?.__appLyricsNav) {
+            window.history.go(-2);
+          } else {
+            window.history.back();
+          }
+          if (exitTimerRef.current) {
+            clearTimeout(exitTimerRef.current);
+          }
+          exitTimerRef.current = window.setTimeout(() => {
+            if (!isExitingAppRef.current) return;
+            window.history.back();
+            window.close();
+          }, 120);
         }}
       />
     </div>

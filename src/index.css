@@ -4,25 +4,66 @@
 
 @layer base {
   body {
-    @apply antialiased bg-slate-950 text-slate-100;
+    @apply antialiased text-neutral-100;
+    background-color: #0e1012;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
-/* Scrollbar styling */
+/* Lienzo principal con atmósfera radial sutil estilo Dark Glass + Spotify */
+.app-ambient-bg {
+  background-color: #0e1012;
+  background-image:
+    radial-gradient(ellipse 85% 48% at 15% -5%, rgba(29, 185, 84, 0.22), transparent 68%),
+    radial-gradient(ellipse 70% 40% at 88% 0%, rgba(20, 184, 166, 0.14), transparent 62%);
+}
+
+/* Superficies translúcidas con borde especular hairline (evita blur en filas repetidas para 60fps en iOS) */
+.glass-surface {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.glass-floating {
+  background-color: rgba(18, 20, 23, 0.85);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.hero-glass-card {
+  background:
+    radial-gradient(circle at 10% 15%, rgba(29, 185, 84, 0.24), transparent 56%),
+    radial-gradient(circle at 92% 85%, rgba(20, 184, 166, 0.10), transparent 50%),
+    rgba(24, 26, 30, 0.90);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+/* Neutralizar cualquier resto azulado slate-900 / slate-950 hacia obsidiana neutro */
+.bg-slate-950 {
+  background-color: #0e1012;
+}
+.bg-slate-900 {
+  background-color: #181818;
+}
+
+/* Scrollbar styling neutro */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: #0e1012;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 4px;
+  background: #3a3a3a;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #535353;
 }
 
 /* Utilidades globales de UI móvil y modales */

@@ -124,9 +124,9 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
       {!hideTriggerButton && (
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-medium transition-colors shrink-0"
+          className="flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-full glass-surface hover:bg-white/[0.1] text-neutral-200 text-xs font-semibold transition-colors shrink-0"
         >
-          <Church className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />
+          <Church className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#1ed760] shrink-0" />
           <span className="max-w-[90px] sm:max-w-[160px] truncate">
             {currentSede.shortName || currentSede.name.replace('Catálogo ', '')}
           </span>
@@ -141,28 +141,28 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
         >
           <div 
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden py-2 animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
+            className="w-full max-w-sm bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.1] rounded-3xl shadow-2xl overflow-hidden py-2 animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
           >
             {/* Cabecera del modal */}
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                <p className="text-xs font-bold text-white uppercase tracking-wider">
                   Seleccionar Congregación
                 </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-[#b3b3b3] mt-0.5">
                   Cambia entre el catálogo general y las versiones locales.
                 </p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
+                className="p-1.5 rounded-full text-[#b3b3b3] hover:text-white hover:bg-white/[0.08] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Lista de sedes */}
-            <div className="overflow-y-auto py-1 flex-1">
+            <div className="overflow-y-auto py-1 flex-1 divide-y divide-white/[0.04]">
               {sedes.map(sede => (
                 <button
                   key={sede.id}
@@ -172,29 +172,29 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                   }}
                   className={`w-full flex items-center justify-between px-4 py-3 text-left text-xs sm:text-sm transition-colors ${
                     sede.id === activeSedeId
-                      ? 'bg-emerald-950/60 text-emerald-300 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800'
+                      ? 'bg-[#1db954]/15 text-[#1ed760] font-bold'
+                      : 'text-neutral-200 hover:bg-white/[0.06]'
                   }`}
                 >
                   <div className="flex items-center gap-3 truncate">
-                    <Church className={`w-4 h-4 shrink-0 ${sede.id === activeSedeId ? 'text-emerald-400' : 'text-slate-500'}`} />
+                    <Church className={`w-4 h-4 shrink-0 ${sede.id === activeSedeId ? 'text-[#1ed760]' : 'text-[#7a7a7a]'}`} />
                     <div className="truncate">
                       <span className="block truncate">{sede.name}</span>
                       {sede.shortName && (
-                        <span className="text-[10px] text-slate-500 block">Identificador: {sede.shortName}</span>
+                        <span className="text-[10px] text-[#7a7a7a] block">Identificador: {sede.shortName}</span>
                       )}
                     </div>
                   </div>
-                  {sede.id === activeSedeId && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                  {sede.id === activeSedeId && <Check className="w-4 h-4 text-[#1ed760] shrink-0" />}
                 </button>
               ))}
             </div>
 
             {/* Estado de actualización y botón para añadir nueva sede */}
-            <div className="p-3 border-t border-slate-800 bg-slate-950/50 space-y-2">
+            <div className="p-3 border-t border-white/[0.07] bg-white/[0.02] space-y-2">
               {onManualSync && (
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-[11px] text-slate-400 truncate">
+                  <span className="text-[11px] text-[#b3b3b3] truncate">
                     {syncStatus === 'syncing'
                       ? 'Actualizando cancionero...'
                       : syncStatus === 'error'
@@ -207,7 +207,7 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                     type="button"
                     onClick={onManualSync}
                     disabled={!isOnline || syncStatus === 'syncing'}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-emerald-400 disabled:opacity-40 transition-colors shrink-0"
+                    className="flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.09] text-[11px] font-semibold text-[#1ed760] disabled:opacity-40 transition-colors shrink-0"
                   >
                     <RefreshCw className={`w-3 h-3 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
                     <span>Actualizar</span>
@@ -222,16 +222,16 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                     setIsOpen(false);
                     onOpenAuthModal();
                   }}
-                  className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-full text-xs font-semibold border transition-colors ${
                     adminSession
-                      ? 'bg-emerald-950/60 hover:bg-emerald-950/80 text-emerald-300 border-emerald-700/60'
-                      : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                      ? 'bg-[#1db954]/15 hover:bg-[#1db954]/25 text-[#1ed760] border-[#1db954]/35'
+                      : 'glass-surface hover:bg-white/[0.1] text-neutral-200'
                   }`}
                 >
                   {adminSession ? (
-                    <Unlock className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <Unlock className="w-4 h-4 text-[#1ed760] shrink-0" />
                   ) : (
-                    <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                    <Lock className="w-4 h-4 text-[#b3b3b3] shrink-0" />
                   )}
                   <span className="truncate">
                     {adminSession?.role === 'master'
@@ -241,7 +241,7 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                         : 'Iniciar sesión (Líder / Admin)'}
                   </span>
                   {pendingSyncCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0e1012] text-[10px] font-bold shrink-0">
                       {pendingSyncCount}
                     </span>
                   )}
@@ -254,9 +254,9 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                     setIsOpen(false);
                     setShowAddModal(true);
                   }}
-                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors"
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full glass-surface hover:bg-white/[0.1] text-xs font-semibold text-white transition-colors"
                 >
-                  <Plus className="w-4 h-4 text-emerald-400" />
+                  <Plus className="w-4 h-4 text-[#1ed760]" />
                   <span>Registrar nueva Sede</span>
                 </button>
               )}
@@ -274,13 +274,13 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
         >
           <div 
             onClick={e => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl"
+            className="bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.1] rounded-3xl w-full max-w-md p-6 shadow-2xl"
           >
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Church className="w-5 h-5 text-emerald-400" />
+              <Church className="w-5 h-5 text-[#1ed760]" />
               Crear Nueva Sede
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[#b3b3b3] mt-1">
               {adminSession?.role === 'master' && isOnline
                 ? 'Como Administrador General, la sede se registrará y habilitará en la nube.'
                 : 'Se creará localmente en este dispositivo (inicia sesión como Administrador General para publicarla a toda la iglesia).'}
@@ -288,7 +288,7 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
 
             <form onSubmit={handleCreateSede} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-neutral-300 mb-1">
                   Nombre de la Congregación o Municipio
                 </label>
                 <input
@@ -297,7 +297,7 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                   placeholder="Ej: Chinchiná, Manizales Norte, Pereira"
                   value={newSedeName}
                   onChange={e => setNewSedeName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3.5 py-2 bg-white/[0.06] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-[#1ed760]"
                 />
               </div>
 
@@ -312,14 +312,14 @@ export const SedeSelector: React.FC<SedeSelectorProps> = ({
                     setCreateError(null);
                     setShowAddModal(false);
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-400 hover:bg-slate-800 transition-colors"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[#b3b3b3] hover:bg-white/[0.08] transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isCreatingRemote}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] disabled:opacity-50 transition-colors"
                 >
                   {isCreatingRemote ? 'Registrando...' : 'Confirmar y Crear Sede'}
                 </button>

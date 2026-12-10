@@ -38,18 +38,18 @@ export const CatalogAlphabetBar: React.FC<CatalogAlphabetBarProps> = ({
             ? 'Mostrando favoritas (toca para ver todas)'
             : `Ver favoritas (${favoriteCount})`
         }
-        className={`w-6 h-6 rounded-lg shrink-0 flex items-center justify-center border transition-colors ${
+        className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center border transition-all duration-150 active:scale-[0.95] ${
           showFavoritesOnly
-            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+            ? 'bg-amber-400 text-[#0e1012] border-amber-300 shadow-sm'
             : favoriteCount > 0
-              ? 'bg-slate-900 hover:bg-amber-950/60 text-amber-400 border-amber-700/50'
-              : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-800'
+              ? 'bg-white/[0.06] hover:bg-amber-950/60 text-amber-400 border-amber-400/40'
+              : 'bg-white/[0.05] hover:bg-white/[0.12] text-[#b3b3b3] hover:text-amber-300 border-white/[0.08]'
         }`}
       >
         <Star
           className={`w-3.5 h-3.5 ${
             showFavoritesOnly
-              ? 'fill-slate-950 text-slate-950'
+              ? 'fill-[#0e1012] text-[#0e1012]'
               : favoriteCount > 0
                 ? 'fill-amber-400 text-amber-400'
                 : ''
@@ -67,12 +67,12 @@ export const CatalogAlphabetBar: React.FC<CatalogAlphabetBarProps> = ({
             disabled={!hasSongs}
             onClick={() => onJumpToLetter(letter)}
             title={hasSongs ? `Ir a la letra ${letter}` : `Sin canciones por ${letter}`}
-            className={`w-6 h-6 rounded-lg text-[11px] font-bold shrink-0 flex items-center justify-center transition-colors ${
+            className={`w-6 h-6 rounded-full text-[11px] font-bold shrink-0 flex items-center justify-center border transition-all duration-150 active:scale-[0.95] ${
               isVisibleInCurrentPage
-                ? 'bg-emerald-600 text-white border border-emerald-500 shadow-sm'
+                ? 'bg-[#1db954] text-[#0e1012] border-[#1ed760] shadow-sm font-extrabold'
                 : hasSongs
-                  ? 'bg-slate-900 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-slate-800'
-                  : 'text-slate-600/40 cursor-default'
+                  ? 'bg-white/[0.05] hover:bg-[#1db954] text-neutral-200 hover:text-[#0e1012] border-white/[0.08]'
+                  : 'text-neutral-600/45 border-transparent cursor-default'
             }`}
           >
             {letter}

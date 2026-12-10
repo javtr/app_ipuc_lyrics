@@ -325,7 +325,7 @@ Por siempre y para siempre`);
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in zoom-in-95 duration-200"
+        className="w-full max-w-4xl bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.1] rounded-3xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in zoom-in-95 duration-200"
       >
         {/* Formulario Principal con Cuerpo Scrollable y Barra Inferior Fija */}
         <form onSubmit={handleSave} className="flex-1 min-h-0 flex flex-col">
@@ -655,7 +655,7 @@ Por siempre y para siempre`);
           </div>
 
           {/* Barra Inferior Fija en Una Sola Fila */}
-          <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0 flex-nowrap">
+          <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-[#0e1012]/90 border-t border-white/[0.08] flex items-center justify-between gap-2 shrink-0 flex-nowrap">
             <div className="flex items-center shrink-0">
               {canDeleteLocalSong ? (
                 <button
@@ -663,7 +663,7 @@ Por siempre y para siempre`);
                   onClick={handleDelete}
                   title="Eliminar canción"
                   aria-label="Eliminar canción"
-                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-950/50 transition-colors whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold text-rose-400 hover:bg-rose-950/50 transition-colors whitespace-nowrap"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Eliminar</span>
@@ -674,7 +674,7 @@ Por siempre y para siempre`);
                   onClick={handleRestoreOverrideClick}
                   title="Restaurar a versión general"
                   aria-label="Restaurar a versión general"
-                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium text-amber-300 hover:bg-amber-950/40 transition-colors whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold text-amber-300 hover:bg-amber-950/40 transition-colors whitespace-nowrap"
                 >
                   <RotateCcw className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Restaurar general</span>
@@ -686,13 +686,13 @@ Por siempre y para siempre`);
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                className="px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold text-[#b3b3b3] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-3.5 sm:px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-950 transition-colors whitespace-nowrap"
+                className="flex items-center gap-1.5 px-4 sm:px-5 py-2 bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] rounded-full text-xs font-bold shadow-[0_0_14px_rgba(29,185,84,0.28)] transition-colors whitespace-nowrap"
               >
                 <Save className="w-4 h-4 shrink-0" />
                 <span>Guardar</span>

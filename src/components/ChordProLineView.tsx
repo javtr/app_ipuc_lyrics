@@ -33,7 +33,7 @@ export const ChordProLineView: React.FC<ChordProLineViewProps> = ({
           return (
             <span key={gIdx} className="inline-flex flex-col">
               {spaceToken.chord ? (
-                <span className={`font-bold text-emerald-400 leading-none select-all font-sans pr-1 ${chordClassName}`}>
+                <span className={`font-bold text-[#1ed760] leading-none select-all font-sans pr-1 ${chordClassName}`}>
                   {spaceToken.chord}
                 </span>
               ) : (
@@ -52,7 +52,7 @@ export const ChordProLineView: React.FC<ChordProLineViewProps> = ({
               <span key={tIdx} className="inline-flex flex-col">
                 {token.chord ? (
                   <span
-                    className={`font-bold text-emerald-400 leading-none select-all font-sans ${
+                    className={`font-bold text-[#1ed760] leading-none select-all font-sans ${
                       !token.text ? 'pr-1.5' : ''
                     } ${chordClassName}`}
                   >

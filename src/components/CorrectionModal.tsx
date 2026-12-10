@@ -77,12 +77,12 @@ export const CorrectionModal: React.FC<CorrectionModalProps> = ({
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative animate-in zoom-in-95 duration-200"
+        className="bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.1] rounded-3xl w-full max-w-lg p-6 shadow-2xl relative animate-in zoom-in-95 duration-200"
       >
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-[#b3b3b3] hover:text-white hover:bg-white/[0.08] transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
@@ -91,8 +91,8 @@ export const CorrectionModal: React.FC<CorrectionModalProps> = ({
           <Flag className="w-5 h-5 text-amber-400" />
           Reportar Corrección en Catálogo General
         </h3>
-        <p className="text-xs text-slate-400 mt-1">
-          Canción: <strong className="text-slate-200">{song.title}</strong>
+        <p className="text-xs text-[#b3b3b3] mt-1">
+          Canción: <strong className="text-white">{song.title}</strong>
         </p>
 
         {submitOutcome ? (
@@ -156,18 +156,18 @@ export const CorrectionModal: React.FC<CorrectionModalProps> = ({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.07]">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-400 hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-full text-xs font-semibold text-[#b3b3b3] hover:bg-white/[0.08] transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#1db954] hover:bg-[#1ed760] text-[#0e1012] disabled:opacity-50 transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{isSubmitting ? 'Enviando...' : 'Guardar Sugerencia'}</span>
