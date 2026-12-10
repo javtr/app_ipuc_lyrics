@@ -124,41 +124,42 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
     throw new Error('No se pudo inicializar el contexto gráfico 2D.');
   }
 
-  const width = 820;
-  const paddingX = 44;
-  const paddingTop = 44;
-  const paddingBottom = 36;
+  // Lienzo angosto (formato vertical tipo móvil) para que la letra se lea grande al compartirla
+  const width = 560;
+  const paddingX = 32;
+  const paddingTop = 36;
+  const paddingBottom = 40;
   const cardWidth = width - paddingX * 2;
-  const dpr = 2;
+  const dpr = 3;
 
   const fontStack =
     'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   const rows = buildSetlistImageRows(options);
 
   // Medición previa de alturas con fuente de contenido
-  ctx.font = `600 22px ${fontStack}`;
+  ctx.font = `700 34px ${fontStack}`;
   const titleLines = wrapTextLines(ctx, options.setlist.name || 'Repertorio', cardWidth);
-  const titleHeight = titleLines.length * 32;
+  const titleHeight = titleLines.length * 42;
 
   const rowLayouts = rows.map(row => {
     const isNote = row.kind === 'note';
-    const badgeSpace = !isNote && row.keyLabel ? 115 : 0;
-    const horizontalReserved = isNote ? 48 : 78;
+    const badgeSpace = !isNote && row.keyLabel ? 128 : 0;
+    const horizontalReserved = isNote ? 52 : 84;
     const textMaxWidth = cardWidth - horizontalReserved - badgeSpace;
-    ctx.font = isNote ? `500 18px ${fontStack}` : `600 20px ${fontStack}`;
-    const lines = wrapTextLines(ctx, row.text, Math.max(180, textMaxWidth));
-    const lineHeight = 27;
-    const cardHeight = Math.max(isNote ? 54 : 60, 28 + lines.length * lineHeight);
+    ctx.font = isNote ? `500 22px ${fontStack}` : `700 26px ${fontStack}`;
+    const lines = wrapTextLines(ctx, row.text, Math.max(150, textMaxWidth));
+    const lineHeight = isNote ? 30 : 34;
+    const cardHeight = Math.max(isNote ? 64 : 76, 34 + lines.length * lineHeight);
     return { row, lines, lineHeight, cardHeight };
   });
 
   const rowsBlockHeight =
     rowLayouts.length > 0
-      ? rowLayouts.reduce((sum, item) => sum + item.cardHeight + 12, 0) - 12
-      : 72;
+      ? rowLayouts.reduce((sum, item) => sum + item.cardHeight + 14, 0) - 14
+      : 84;
 
-  const headerHeight = 36 + titleHeight + 34 + 28;
-  const footerHeight = 46;
+  const headerHeight = 54 + titleHeight + 40 + 28;
+  const footerHeight = 56;
   const totalHeight = paddingTop + headerHeight + rowsBlockHeight + footerHeight + paddingBottom;
 
   canvas.width = width * dpr;
@@ -182,28 +183,28 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
   let cursorY = paddingTop;
 
   // Etiqueta superior
-  drawRoundedRect(ctx, paddingX, cursorY, 178, 28, 14);
+  drawRoundedRect(ctx, paddingX, cursorY, 236, 34, 17);
   ctx.fillStyle = 'rgba(29, 185, 84, 0.16)';
   ctx.fill();
-  ctx.font = `700 12px ${fontStack}`;
+  ctx.font = `700 15px ${fontStack}`;
   ctx.fillStyle = '#1ed760';
-  ctx.fillText('REPERTORIO DE CULTO', paddingX + 14, cursorY + 18);
-  cursorY += 44;
+  ctx.fillText('REPERTORIO DE CULTO', paddingX + 16, cursorY + 22);
+  cursorY += 54;
 
   // Título del repertorio
-  ctx.font = `700 28px ${fontStack}`;
+  ctx.font = `700 34px ${fontStack}`;
   ctx.fillStyle = '#ffffff';
   for (const line of titleLines) {
-    ctx.fillText(line, paddingX, cursorY + 12);
-    cursorY += 32;
+    ctx.fillText(line, paddingX, cursorY + 6);
+    cursorY += 42;
   }
 
   // Metadatos (Fecha y Sede)
-  ctx.font = `500 15px ${fontStack}`;
+  ctx.font = `500 19px ${fontStack}`;
   ctx.fillStyle = '#b3b3b3';
   const metaParts = [options.setlist.date, options.sedeLabel].filter(Boolean);
   ctx.fillText(metaParts.join('  •  '), paddingX, cursorY + 14);
-  cursorY += 32;
+  cursorY += 40;
 
   // Divisor hairline
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
@@ -212,33 +213,34 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
   ctx.moveTo(paddingX, cursorY);
   ctx.lineTo(width - paddingX, cursorY);
   ctx.stroke();
-  cursorY += 22;
+  cursorY += 28;
 
   // Lista de elementos (canciones y notas)
   if (rowLayouts.length === 0) {
-    drawRoundedRect(ctx, paddingX, cursorY, cardWidth, 64, 14);
+    drawRoundedRect(ctx, paddingX, cursorY, cardWidth, 72, 16);
     ctx.fillStyle = '#181818';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.stroke();
-    ctx.font = `500 16px ${fontStack}`;
+    ctx.font = `500 20px ${fontStack}`;
     ctx.fillStyle = '#7a7a7a';
-    ctx.fillText('Repertorio sin elementos todavía.', paddingX + 20, cursorY + 38);
-    cursorY += 72;
+    ctx.fillText('Repertorio sin elementos todavía.', paddingX + 20, cursorY + 44);
+    cursorY += 84;
   } else {
     for (const layout of rowLayouts) {
       const { row, lines, lineHeight, cardHeight } = layout;
       const isNote = row.kind === 'note';
 
-      drawRoundedRect(ctx, paddingX, cursorY, cardWidth, cardHeight, 14);
+      drawRoundedRect(ctx, paddingX, cursorY, cardWidth, cardHeight, 16);
       ctx.fillStyle = isNote ? 'rgba(120, 53, 15, 0.22)' : '#181818';
       ctx.fill();
       ctx.strokeStyle = isNote ? 'rgba(245, 158, 11, 0.4)' : 'rgba(255, 255, 255, 0.07)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      let textX = paddingX + 26;
-      let textY = cursorY + 34;
+      let textX = paddingX + 28;
+      // Texto centrado verticalmente dentro de la tarjeta
+      let textY = cursorY + (cardHeight - lines.length * lineHeight) / 2 + lineHeight * 0.74;
 
       if (isNote) {
         // Barra lateral sutil en notas sin círculo numérico ni etiqueta "NOTA"
@@ -246,25 +248,25 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
         ctx.fillStyle = '#f59e0b';
         ctx.fill();
 
-        ctx.font = `500 18px ${fontStack}`;
+        ctx.font = `500 22px ${fontStack}`;
         ctx.fillStyle = '#fef3c7';
       } else {
         // Círculo numerado exclusivo para canciones
-        const badgeX = paddingX + 18;
-        const badgeY = cursorY + 16;
+        const badgeCenterX = paddingX + 36;
+        const badgeCenterY = cursorY + cardHeight / 2;
         ctx.beginPath();
-        ctx.arc(badgeX + 14, badgeY + 14, 14, 0, Math.PI * 2);
+        ctx.arc(badgeCenterX, badgeCenterY, 18, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(29, 185, 84, 0.18)';
         ctx.fill();
 
-        ctx.font = `700 13px ${fontStack}`;
+        ctx.font = `700 18px ${fontStack}`;
         ctx.fillStyle = '#1ed760';
         const orderText = String(row.songNumber ?? '');
         const orderWidth = ctx.measureText(orderText).width;
-        ctx.fillText(orderText, badgeX + 14 - orderWidth / 2, badgeY + 19);
+        ctx.fillText(orderText, badgeCenterX - orderWidth / 2, badgeCenterY + 6.5);
 
-        textX = paddingX + 60;
-        ctx.font = `600 20px ${fontStack}`;
+        textX = paddingX + 66;
+        ctx.font = `700 26px ${fontStack}`;
         ctx.fillStyle = '#ffffff';
       }
 
@@ -275,12 +277,13 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
 
       if (!isNote && row.keyLabel) {
         const keyText = `Tono: ${row.keyLabel}`;
-        ctx.font = `700 14px ${fontStack}`;
-        const pillWidth = Math.max(76, ctx.measureText(keyText).width + 22);
+        ctx.font = `700 19px ${fontStack}`;
+        const pillWidth = Math.max(88, ctx.measureText(keyText).width + 26);
+        const pillHeight = 38;
         const pillX = paddingX + cardWidth - pillWidth - 16;
-        const pillY = cursorY + Math.round((cardHeight - 30) / 2);
+        const pillY = cursorY + Math.round((cardHeight - pillHeight) / 2);
 
-        drawRoundedRect(ctx, pillX, pillY, pillWidth, 30, 15);
+        drawRoundedRect(ctx, pillX, pillY, pillWidth, pillHeight, 19);
         ctx.fillStyle = 'rgba(29, 185, 84, 0.16)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(30, 215, 96, 0.45)';
@@ -288,17 +291,17 @@ export function renderSetlistCanvas(options: GenerateSetlistImageOptions): HTMLC
         ctx.stroke();
 
         ctx.fillStyle = '#1ed760';
-        ctx.fillText(keyText, pillX + 11, pillY + 20);
+        ctx.fillText(keyText, pillX + 13, pillY + 26);
       }
 
-      cursorY += cardHeight + 12;
+      cursorY += cardHeight + 14;
     }
   }
 
   // Pie de página discreto
-  ctx.font = `500 12px ${fontStack}`;
+  ctx.font = `500 15px ${fontStack}`;
   ctx.fillStyle = '#7a7a7a';
-  ctx.fillText('Generado desde Repertorios • Letras y Acordes', paddingX, totalHeight - 28);
+  ctx.fillText('Generado desde Repertorios • Letras y Acordes', paddingX, totalHeight - 34);
 
   return canvas;
 }
