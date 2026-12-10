@@ -26,9 +26,11 @@ import {
   BeforeInstallPromptEvent,
   canShowInstallPromptButton,
   detectBraveAndroid,
+  detectIosBrowser,
   exitAppFullscreen,
   hasBrowserUserActivation,
   isAppStandalone,
+  isIosDevice,
   loadSavedNavState,
   PersistedNavState,
   pushHistoryGuardPair,
@@ -73,6 +75,7 @@ import { ReaderView } from './components/ReaderView';
 import { BackupModal } from './components/BackupModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { ConfirmDialogModal } from './components/ConfirmDialogModal';
+import { IosInstallGuideModal } from './components/IosInstallGuideModal';
 
 const ACTIVE_SEDE_STORAGE_KEY = 'app_lyrics_active_sede';
 
@@ -167,6 +170,9 @@ export function App() {
   const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => isAppStandalone());
   const [isBraveAndroid, setIsBraveAndroid] = useState<boolean>(false);
   const [showBraveInstallWarning, setShowBraveInstallWarning] = useState<boolean>(false);
+  const isIosClient = useMemo(() => isIosDevice(), []);
+  const iosBrowser = useMemo(() => detectIosBrowser(), []);
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState<boolean>(false);
 
   const activeSedeRef = useRef(activeSedeId);
   activeSedeRef.current = activeSedeId;
@@ -197,6 +203,7 @@ export function App() {
     showExitConfirm,
     favoriteConfirmSong,
     showBraveInstallWarning,
+    showIosInstallGuide,
     isEditorOpen,
     isProjectionMode,
     correctionSong,
@@ -208,6 +215,7 @@ export function App() {
     showExitConfirm,
     favoriteConfirmSong,
     showBraveInstallWarning,
+    showIosInstallGuide,
     isEditorOpen,
     isProjectionMode,
     correctionSong,
@@ -453,7 +461,9 @@ export function App() {
         ? 'favoriteConfirmSong'
         : ov.showBraveInstallWarning
           ? 'showBraveInstallWarning'
-          : ov.isEditorOpen
+          : ov.showIosInstallGuide
+            ? 'showIosInstallGuide'
+            : ov.isEditorOpen
             ? 'isEditorOpen'
             : ov.isProjectionMode
               ? 'isProjectionMode'
@@ -486,6 +496,7 @@ export function App() {
           const closeOverlayMap: Record<AppOverlayKey, () => void> = {
             favoriteConfirmSong: () => setFavoriteConfirmSong(null),
             showBraveInstallWarning: () => setShowBraveInstallWarning(false),
+            showIosInstallGuide: () => setShowIosInstallGuide(false),
             isEditorOpen: () => setIsEditorOpen(false),
             isProjectionMode: closeProjectionMode,
             correctionSong: () => setCorrectionSong(null),
@@ -540,6 +551,7 @@ export function App() {
   const anySubOverlayOpen = Boolean(
     favoriteConfirmSong ||
       showBraveInstallWarning ||
+      showIosInstallGuide ||
       isEditorOpen ||
       isProjectionMode ||
       correctionSong ||
@@ -656,18 +668,25 @@ export function App() {
   };
 
   const handleInstallAppClick = async () => {
-    if (!deferredInstallPrompt) return;
-    if (isBraveAndroid) {
-      setShowBraveInstallWarning(true);
+    if (deferredInstallPrompt) {
+      if (isBraveAndroid) {
+        setShowBraveInstallWarning(true);
+        return;
+      }
+      await triggerNativeInstallPrompt();
       return;
     }
-    await triggerNativeInstallPrompt();
+
+    if (isIosClient) {
+      setShowIosInstallGuide(true);
+    }
   };
 
   const showInstallButton = canShowInstallPromptButton(
     Boolean(deferredInstallPrompt),
     isAppStandalone(),
-    isAppInstalled
+    isAppInstalled,
+    isIosClient
   );
 
   // Consultas reactivas a IndexedDB con Dexie
@@ -1582,6 +1601,13 @@ export function App() {
             setIsSavingFavorite(false);
           }
         }}
+      />
+
+      {/* Guía visual de instalación PWA para iOS (Safari y Chrome) */}
+      <IosInstallGuideModal
+        isOpen={showIosInstallGuide}
+        browser={iosBrowser}
+        onClose={() => setShowIosInstallGuide(false)}
       />
 
       {/* Aviso preventivo para instalación PWA en Brave para Android */}

@@ -46,6 +46,7 @@ import { SetlistManager } from '../src/components/SetlistManager';
 import { CorrectionModal } from '../src/components/CorrectionModal';
 import { MobileBottomNav } from '../src/components/MobileBottomNav';
 import { ConfirmDialogModal } from '../src/components/ConfirmDialogModal';
+import { IosInstallGuideModal } from '../src/components/IosInstallGuideModal';
 import { SedeSelector } from '../src/components/SedeSelector';
 import { SongEditorModal } from '../src/components/SongEditorModal';
 import { canSessionEditSede } from '../src/services/cloudApiService';
@@ -55,10 +56,12 @@ import {
   READER_FONT_SIZE_KEY,
   canShowInstallPromptButton,
   detectBraveAndroid,
+  detectIosBrowser,
   exitAppFullscreen,
   hasBrowserUserActivation,
   isAndroidUserAgent,
   isAppStandalone,
+  isIosDevice,
   loadSavedFontSize,
   loadSavedNavState,
   pushHistoryGuardPair,
@@ -1402,5 +1405,45 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
         brave: { isBrave: async () => true }
       })
     ).toBe(false);
+
+    // Detección iOS / iPadOS y guía visual para Safari y Chrome iOS
+    const iphoneSafariUa =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+    const iphoneChromeUa =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0.6312.52 Mobile/15E148 Safari/604.1';
+    const ipadDesktopUa =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
+
+    expect(isIosDevice(iphoneSafariUa, 'iPhone', 5)).toBe(true);
+    expect(isIosDevice(iphoneChromeUa, 'iPhone', 5)).toBe(true);
+    expect(isIosDevice(ipadDesktopUa, 'MacIntel', 5)).toBe(true);
+    expect(isIosDevice(ipadDesktopUa, 'MacIntel', 0)).toBe(false);
+    expect(isIosDevice('Mozilla/5.0 (Linux; Android 14)', 'Linux armv8l', 5)).toBe(false);
+
+    expect(detectIosBrowser(iphoneSafariUa)).toBe('safari');
+    expect(detectIosBrowser(iphoneChromeUa)).toBe('chrome');
+    expect(canShowInstallPromptButton(false, false, false, true)).toBe(true);
+    expect(canShowInstallPromptButton(false, true, false, true)).toBe(false);
+
+    const safariGuideHtml = renderToStaticMarkup(
+      React.createElement(IosInstallGuideModal, {
+        isOpen: true,
+        browser: 'safari',
+        onClose: vi.fn()
+      })
+    );
+    expect(safariGuideHtml).toContain('Instalar en iPhone / iPad');
+    expect(safariGuideHtml).toContain('barra inferior de Safari');
+    expect(safariGuideHtml).toContain('Agregar a inicio');
+
+    const chromeGuideHtml = renderToStaticMarkup(
+      React.createElement(IosInstallGuideModal, {
+        isOpen: true,
+        browser: 'chrome',
+        onClose: vi.fn()
+      })
+    );
+    expect(chromeGuideHtml).toContain('arriba a la derecha');
+    expect(chromeGuideHtml).toContain('Chrome iOS');
   });
 });

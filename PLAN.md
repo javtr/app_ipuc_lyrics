@@ -1,16 +1,18 @@
-# Plan de Desarrollo Técnico — Logo Real en Header y Mitigación de Instalación PWA en Brave Android
+# Plan de Desarrollo Técnico — Soporte del Botón "Instalar" y Guía Visual para iOS (Safari y Chrome)
 
 ## 1. Objetivo Técnico
 
-1. **Diagnóstico del incidente en Brave Android (hallazgo raíz):**
-   - **No existe ningún bug en el código de `IPUC Lyrics` ni en `manifest.webmanifest` capaz de desinstalar Brave.** Ninguna PWA ni JavaScript dentro del navegador tiene permisos sobre el `PackageManager` de Android.
-   - El incidente ocurrió por una **diferencia arquitectónica entre Chrome Android y Brave Android**:
-     - **Chrome Android** utiliza el servidor propietario de Google (*WebAPK Minting Server*) para crear un mini-paquete independiente (`org.chromium.webapk.*`). Al tocar *"Desinstalar"* sobre el ícono, Android desinstala solo la PWA.
-     - **Brave Android** no tiene acceso a ese servidor WebAPK; instala las PWA como accesos directos fijados (`Pinned Shortcut` / `WebappActivity`) vinculados al paquete padre `com.brave.browser`. En varios launchers de Android (MIUI/HyperOS, One UI, Motorola, Poco, etc.), tocar *"Desinstalar"* o *"Información de la app → Desinstalar"* sobre ese acceso directo apunta al paquete padre y desinstala **Brave Browser completo**.
-   - **Alcance real desde la aplicación web:** ninguna app web puede forzar a Brave Android a generar un WebAPK independiente, pero **sí podemos proteger al usuario desde la interfaz** detectando **Brave en Android** (`navigator.brave.isBrave()` + User-Agent Android) para mostrar una advertencia preventiva clara antes de invocar la instalación desde nuestro botón `"Instalar"` (recomendando usar Chrome si desea una app independiente o usar *"Quitar de la pantalla principal"* en vez de *"Desinstalar"* si la instala en Brave).
-2. **Reemplazar el ícono y subtítulo del encabezado de la app (`header`):**
-   - Sustituir el ícono genérico de libro (`<BookOpen />` en círculo verde) junto al título **"IPUC Lyrics"** en `src/App.tsx` por el ícono oficial real `/pwa-192x192.png` (con bordes redondeados `rounded-xl`, borde sutil y sombra), manteniendo `<BookOpen />` únicamente en la pestaña *"Cancionero"*.
-   - Cambiar el subtítulo `"Alabanza & Medios Audiovisuales"` por **`"Himnario y Alabanza"`**.
+1. **Causa raíz del problema en iOS:**
+   - Apple (motor WebKit, obligatorio para **todos** los navegadores en iOS: Safari, Chrome, Brave, Edge, Firefox) **no implementa ni dispara el evento `beforeinstallprompt`**, ni expone una API JavaScript para instalar PWAs con un clic.
+   - Actualmente `canShowInstallPromptButton` exige `Boolean(deferredInstallPrompt)` para mostrar la píldora **`Instalar`**. Como `deferredInstallPrompt` siempre permanece en `null` en iOS, el botón nunca se renderiza ni en Safari ni en Chrome de iPhone/iPad.
+2. **Solución técnica estándar para iOS:**
+   - Detectar dispositivos **iOS / iPadOS** (`isIosDevice`, incluyendo iPadOS 13+ que reporta `MacIntel` con `maxTouchPoints > 1`) y el navegador activo (`detectIosBrowser`: `'safari' | 'chrome' | 'other'`).
+   - Mostrar el mismo botón discreto **`Instalar`** en la barra superior de `App.tsx` cuando el usuario esté en iOS y **no** haya abierto la app instalada (`!isAppStandalone()`).
+   - Al pulsar **`Instalar`** en iOS, abrir un modal guía limpio estilo Dark Glass (`IosInstallGuideModal`) con instrucciones paso a paso adaptadas al navegador exacto:
+     - **Safari iOS:** tocar el botón **Compartir** (barra inferior, ícono cuadrado con flecha arriba) → **"Agregar a inicio"** → **"Agregar"**.
+     - **Chrome iOS (16.4+):** tocar el botón **Compartir** (arriba a la derecha en la barra de direcciones) → **"Agregar a la pantalla principal"** → **"Agregar"**.
+     - **Otros navegadores iOS:** indicar abrir el menú **Compartir** → **"Agregar a inicio"** (o abrir en Safari si su navegador no incluye esa opción).
+   - Al abrir la app ya instalada desde la pantalla de inicio de iPhone/iPad (`navigator.standalone === true` o `display-mode: standalone`), `isAppStandalone()` devuelve `true` y el botón **`Instalar`** se oculta automáticamente.
 
 ---
 
@@ -18,70 +20,75 @@
 
 ```text
 En src/services/preferencesService.ts:
-  función isAndroidUserAgent(ua: string = navigator.userAgent): boolean
-    retornar /android/i.test(ua)
+  tipo IosBrowserKind = 'safari' | 'chrome' | 'other'
 
-  función detectBraveAndroid(nav = navigator): Promise<boolean>
-    si !isAndroidUserAgent(nav?.userAgent) -> retornar false
-    intentar:
-      si typeof nav?.brave?.isBrave === 'function':
-        retornar Boolean(await nav.brave.isBrave())
-    capturar:
-      retornar false
+  función isIosDevice(userAgent, platform, maxTouchPoints): boolean
+    ua = userAgent ?? navigator.userAgent ?? ''
+    plat = platform ?? navigator.platform ?? ''
+    touchPoints = maxTouchPoints ?? navigator.maxTouchPoints ?? 0
+    si /iPad|iPhone|iPod/i.test(ua) && !/MSStream/i.test(ua) -> retornar true
+    si (/Macintosh/i.test(ua) || plat === 'MacIntel') && touchPoints > 1 -> retornar true
     retornar false
 
+  función detectIosBrowser(userAgent): IosBrowserKind
+    ua = userAgent ?? navigator.userAgent ?? ''
+    si /CriOS/i.test(ua) -> retornar 'chrome'
+    si /FxiOS|EdgiOS|OPiOS/i.test(ua) -> retornar 'other'
+    si /Safari/i.test(ua) -> retornar 'safari'
+    retornar 'other'
+
+  función canShowInstallPromptButton(hasPromptEvent, standalone, alreadyInstalled, isIos = false): boolean
+    retornar Boolean((hasPromptEvent || isIos) && !standalone && !alreadyInstalled)
+
+  Agregar 'showIosInstallGuide' a AppOverlayKey
+
+Nuevo componente src/components/IosInstallGuideModal.tsx:
+  Props: { isOpen: boolean; browser: IosBrowserKind; onClose: () => void }
+  - Renderizar con createPortal(..., document.body) igual que ConfirmDialogModal
+  - Cerrar con Escape o clic en backdrop
+  - Mostrar logo real (/pwa-192x192.png), título "Instalar IPUC Lyrics en iOS"
+  - Pasos numerados (1, 2, 3) con íconos lucide-react (<Share />, <PlusSquare />, <Check />):
+    - Paso 1 adaptado según browser:
+      - 'safari': "Toca el botón Compartir en la barra inferior de Safari."
+      - 'chrome': "Toca el botón Compartir arriba a la derecha (junto a la barra de dirección de Chrome)."
+      - 'other': "Toca el botón Compartir de tu navegador (o abre esta página en Safari)."
+    - Paso 2: "Desliza hacia abajo y selecciona 'Agregar a inicio'."
+    - Paso 3: "Pulsa 'Agregar' arriba a la derecha. ¡Listo! Quedará como app en tu pantalla."
+  - Botón CTA verde Spotify "Entendido" -> onClose()
+
 En src/App.tsx:
-  1. Reemplazo del logo en <header> (L962-L964):
-     En vez de:
-       <div class="... rounded-full bg-[#1db954] ..."><BookOpen /></div>
-     Renderizar:
-       <img
-         src="/pwa-192x192.png"
-         alt="Logo IPUC Lyrics"
-         className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-white/15 shadow-[0_0_16px_rgba(29,185,84,0.20)] shrink-0"
-       />
+  estado isIosClient = useMemo(() => isIosDevice(), [])
+  estado iosBrowser = useMemo(() => detectIosBrowser(), [])
+  estado showIosInstallGuide = useState(false)
 
-  2. Detección y aviso preventivo en Brave Android:
-     estado isBraveAndroid: boolean = false
-     estado showBraveInstallWarning: boolean = false
+  showInstallButton = canShowInstallPromptButton(
+    Boolean(deferredInstallPrompt),
+    isAppStandalone(),
+    isAppInstalled,
+    isIosClient
+  )
 
-     useEffect al montar:
-       detectBraveAndroid().then(result => setIsBraveAndroid(result))
+  En handleInstallAppClick():
+    si deferredInstallPrompt existe:
+      si isBraveAndroid -> setShowBraveInstallWarning(true); return
+      await triggerNativeInstallPrompt()
+      return
+    si isIosClient:
+      setShowIosInstallGuide(true)
 
-     función triggerNativeInstallPrompt():
-       si !deferredInstallPrompt -> return
-       await deferredInstallPrompt.prompt()
-       await deferredInstallPrompt.userChoice
-       setDeferredInstallPrompt(null)
-
-     función handleInstallAppClick():
-       si !deferredInstallPrompt -> return
-       si isBraveAndroid:
-         setShowBraveInstallWarning(true)
-         return
-       await triggerNativeInstallPrompt()
-
-     Modal <ConfirmDialogModal /> (variant="warning"):
-       isOpen={showBraveInstallWarning}
-       title="Aviso de instalación en Brave Android"
-       message="En Brave para Android las apps web se crean como acceso directo vinculado al navegador (no como app independiente como en Chrome). Si luego deseas quitar el ícono, usa 'Quitar de pantalla principal' y NO 'Desinstalar', o podrías desinstalar Brave. Si prefieres una app independiente, instálala desde Google Chrome."
-       confirmLabel="Instalar de todos modos"
-       cancelLabel="Cancelar"
-       onCancel={() => setShowBraveInstallWarning(false)}
-       onConfirm={async () => {
-         setShowBraveInstallWarning(false)
-         await triggerNativeInstallPrompt()
-       }}
+  Registrar showIosInstallGuide en overlaySnapshotRef, handlePopState y anySubOverlayOpen
+  Renderizar <IosInstallGuideModal isOpen={showIosInstallGuide} browser={iosBrowser} onClose={() => setShowIosInstallGuide(false)} />
 ```
 
 ---
 
 ## 3. Impacto
-- **`src/services/preferencesService.ts`**: agrega helpers puros `isAndroidUserAgent` y `detectBraveAndroid`.
-- **`src/App.tsx`**:
-  - Reemplaza el ícono del encabezado por `<img src="/pwa-192x192.png" ... />`.
-  - Detecta Brave Android al montar, intercepta el clic en `"Instalar"` mostrando `<ConfirmDialogModal variant="warning" />` antes de lanzar `deferredInstallPrompt.prompt()` (e integra `showBraveInstallWarning` en `overlaySnapshotRef` / `anySubOverlayOpen` para que el botón **Atrás** también cierre el aviso).
-- **`tests/stabilization.test.ts`**: agrega pruebas en `[V7-PWAInstall]` verificando `isAndroidUserAgent` y `detectBraveAndroid` (Brave Android = `true`, Chrome Android = `false`, Brave Desktop = `false`).
+- **Archivo nuevo:**
+  - `src/components/IosInstallGuideModal.tsx`: modal compacto Dark Glass vía React Portal con guía visual de instalación para Safari iOS y Chrome iOS.
+- **Archivos modificados:**
+  - `src/services/preferencesService.ts`: agrega `IosBrowserKind`, `isIosDevice`, `detectIosBrowser`, amplía `canShowInstallPromptButton` con `isIos = false` y añade `'showIosInstallGuide'` a `AppOverlayKey`.
+  - `src/App.tsx`: habilita el botón **`Instalar`** también en iOS cuando no está en modo `standalone`, dispara `IosInstallGuideModal` al tocarlo y lo integra al gestor de overlays/historial.
+  - `tests/stabilization.test.ts`: amplía `[V7-PWAInstall]` probando `isIosDevice` (iPhone, iPadOS 13+ desktop UA, Android, Desktop), `detectIosBrowser` (`safari`, `chrome`, `other`), `canShowInstallPromptButton(..., isIos)` y renderizado de `IosInstallGuideModal` para Safari y Chrome iOS.
 
 ---
 
@@ -89,8 +96,7 @@ En src/App.tsx:
 
 | Archivo | Símbolo / Sección | Referencia exacta de líneas | Cambio a realizar |
 | :--- | :--- | :--- | :--- |
-| `src/services/preferencesService.ts` | Helpers de detección PWA | Final del archivo (`L361+`) | Exportar `isAndroidUserAgent` y `detectBraveAndroid`. |
-| `src/App.tsx` | Estados, refs de overlays y `handleInstallAppClick` | `L155-L210`, `L430-L535`, `L595-L640` | Añadir `isBraveAndroid` y `showBraveInstallWarning`, detectar Brave Android en `useEffect`, dividir `triggerNativeInstallPrompt` y abrir el aviso antes de instalar en Brave Android. |
-| `src/App.tsx` | Logo y subtítulo en `<header>` | `L961-L973` | Sustituir el `<div ...><BookOpen /></div>` por `<img src="/pwa-192x192.png" alt="Logo IPUC Lyrics" ... />` y cambiar `"Alabanza & Medios Audiovisuales"` por `"Himnario y Alabanza"`. |
-| `src/App.tsx` | Modal de aviso Brave Android | Al final junto a `ConfirmDialogModal` (`L1540+`) | Renderizar `<ConfirmDialogModal isOpen={showBraveInstallWarning} variant="warning" ... />`. |
-| `tests/stabilization.test.ts` | Caso `[V7-PWAInstall]` | `L1343-L1365` | Probar `isAndroidUserAgent` y `detectBraveAndroid` en escenarios Android/Desktop y Chrome/Brave. |
+| `src/services/preferencesService.ts` | `AppOverlayKey`, `canShowInstallPromptButton` y helpers iOS | `L146-L155`, `L359-L366`, final del archivo (`L407+`) | Añadir `'showIosInstallGuide'` a `AppOverlayKey`, parámetro opcional `isIos = false` en `canShowInstallPromptButton`, y exportar `IosBrowserKind`, `isIosDevice`, `detectIosBrowser`. |
+| `src/components/IosInstallGuideModal.tsx` | Nuevo componente | Archivo nuevo | Crear modal portalizado Dark Glass con pasos visuales diferenciados para Safari iOS y Chrome iOS. |
+| `src/App.tsx` | Imports, estados, `handleInstallAppClick`, overlays y JSX final | `L23-L38`, `L165-L220`, `L450-L550`, `L658-L675`, `L1580+` | Integrar `isIosDevice`, `detectIosBrowser`, `showIosInstallGuide` y `<IosInstallGuideModal />`. |
+| `tests/stabilization.test.ts` | Caso `[V7-PWAInstall]` | `L50-L70`, `L1363-L1400` | Probar detección iOS/iPadOS, Safari vs Chrome iOS, visibilidad del botón en iOS y render de `IosInstallGuideModal`. |

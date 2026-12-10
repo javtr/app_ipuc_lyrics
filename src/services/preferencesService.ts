@@ -146,6 +146,7 @@ export function saveNavState(state: PersistedNavState): void {
 export type AppOverlayKey =
   | 'favoriteConfirmSong'
   | 'showBraveInstallWarning'
+  | 'showIosInstallGuide'
   | 'isEditorOpen'
   | 'isProjectionMode'
   | 'correctionSong'
@@ -360,9 +361,10 @@ export function isAppStandalone(): boolean {
 export function canShowInstallPromptButton(
   hasPromptEvent: boolean,
   standalone: boolean,
-  alreadyInstalled: boolean
+  alreadyInstalled: boolean,
+  isIos: boolean = false
 ): boolean {
-  return Boolean(hasPromptEvent && !standalone && !alreadyInstalled);
+  return Boolean((hasPromptEvent || isIos) && !standalone && !alreadyInstalled);
 }
 
 export interface NavigatorWithBrave {
@@ -404,4 +406,56 @@ export async function detectBraveAndroid(
     return false;
   }
   return false;
+}
+
+export type IosBrowserKind = 'safari' | 'chrome' | 'other';
+
+/**
+ * Detecta iPhone, iPod, iPad e iPadOS 13+ (que reporta MacIntel con soporte táctil).
+ */
+export function isIosDevice(
+  userAgent?: string,
+  platform?: string,
+  maxTouchPoints?: number
+): boolean {
+  const ua =
+    userAgent !== undefined
+      ? userAgent
+      : typeof navigator !== 'undefined'
+        ? navigator.userAgent
+        : '';
+  const plat =
+    platform !== undefined
+      ? platform
+      : typeof navigator !== 'undefined'
+        ? navigator.platform
+        : '';
+  const touchPoints =
+    maxTouchPoints !== undefined
+      ? maxTouchPoints
+      : typeof navigator !== 'undefined'
+        ? navigator.maxTouchPoints || 0
+        : 0;
+
+  if (/iPad|iPhone|iPod/i.test(ua) && !/MSStream/i.test(ua)) {
+    return true;
+  }
+  return (/Macintosh/i.test(ua) || plat === 'MacIntel') && touchPoints > 1;
+}
+
+/**
+ * Identifica el navegador usado en iOS para adaptar la ubicación exacta del menú Compartir.
+ */
+export function detectIosBrowser(userAgent?: string): IosBrowserKind {
+  const ua =
+    userAgent !== undefined
+      ? userAgent
+      : typeof navigator !== 'undefined'
+        ? navigator.userAgent
+        : '';
+
+  if (/CriOS/i.test(ua)) return 'chrome';
+  if (/FxiOS|EdgiOS|OPiOS/i.test(ua)) return 'other';
+  if (/Safari/i.test(ua)) return 'safari';
+  return 'other';
 }
