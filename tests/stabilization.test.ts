@@ -54,8 +54,10 @@ import {
   MUSICIAN_FONT_SIZE_KEY,
   READER_FONT_SIZE_KEY,
   canShowInstallPromptButton,
+  detectBraveAndroid,
   exitAppFullscreen,
   hasBrowserUserActivation,
+  isAndroidUserAgent,
   isAppStandalone,
   loadSavedFontSize,
   loadSavedNavState,
@@ -1360,7 +1362,7 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
     expect(projectionHtml).toContain('lucide-chevron-down');
   });
 
-  it('[V7-PWAInstall] botón discreto Instalar solo aparece cuando aplica y detecta modo standalone', () => {
+  it('[V7-PWAInstall] botón discreto Instalar solo aparece cuando aplica y detecta modo standalone y Brave Android', async () => {
     expect(canShowInstallPromptButton(true, false, false)).toBe(true);
     expect(canShowInstallPromptButton(false, false, false)).toBe(false);
     expect(canShowInstallPromptButton(true, true, false)).toBe(false);
@@ -1379,5 +1381,26 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
 
     vi.stubGlobal('navigator', { standalone: true });
     expect(isAppStandalone()).toBe(true);
+
+    expect(isAndroidUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe(true);
+    expect(isAndroidUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe(false);
+
+    expect(
+      await detectBraveAndroid({
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)',
+        brave: { isBrave: async () => true }
+      })
+    ).toBe(true);
+    expect(
+      await detectBraveAndroid({
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)'
+      })
+    ).toBe(false);
+    expect(
+      await detectBraveAndroid({
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        brave: { isBrave: async () => true }
+      })
+    ).toBe(false);
   });
 });

@@ -1,97 +1,87 @@
-# Plan de Desarrollo Técnico — Íconos PWA Reales, Manifiesto Completo y Botón Discreto de Instalación
+# Plan de Desarrollo Técnico — Logo Real en Header y Mitigación de Instalación PWA en Brave Android
 
 ## 1. Objetivo Técnico
 
-Habilitar la instalabilidad real de **IPUC Lyrics** como **PWA** en **Brave**, **Chrome Android**, navegadores de escritorio e **iOS Safari**, y ofrecer un botón discreto dentro de la app cuando esté lista para instalarse:
-
-1. **Generación de set completo de íconos en `public/` a partir de la imagen propuesta:**
-   - Procesar con `Pillow` el emblema central (`[175, 52, 598, 476]` dentro de la imagen de `814 × 782`) eliminando el texto `"IPUC LYRICS"` y el fondo blanco exterior.
-   - Componer el emblema sobre un degradado azul profundo continuo (`#123f7a` → `#0e1c4b`) de borde a borde para evitar marcos blancos o esquinas negras en Android e iOS, generando:
-     - `public/pwa-512x512.png` (`512 × 512`, PNG RGB, `any`).
-     - `public/pwa-192x192.png` (`192 × 192`, PNG RGB, `any`).
-     - `public/pwa-maskable-512x512.png` (`512 × 512`, PNG RGB, emblema en zona segura central ~68% para `purpose: 'maskable'`).
-     - `public/apple-touch-icon.png` (`180 × 180`, PNG opaco sin transparencia para Safari iOS).
-     - `public/favicon.ico` (`16×16`, `32×32`, `48×48`).
-2. **Corregir configuración PWA en `vite.config.ts` e `index.html`:**
-   - Separar en `manifest.icons` las entradas `'any'` y `'maskable'` con sus rutas reales en `public/`.
-   - Definir `id: '/'`, `lang: 'es'`, `theme_color: '#0e1012'` y `background_color: '#0e1012'` acordes al diseño Dark Glass actual.
-   - Reemplazar `/vite.svg` en `index.html` por `/favicon.ico`, `/pwa-192x192.png` y `/apple-touch-icon.png`.
-3. **Botón discreto "Instalar" (`beforeinstallprompt`) en `App.tsx`:**
-   - Escuchar `beforeinstallprompt` y `appinstalled` verificando primero que la app no esté abierta ya como PWA instalada (`isAppStandalone()`).
-   - Mostrar una píldora discreta (`<Download /> Instalar`) en la barra superior (junto a `Modo Lector / Músico`) **únicamente** cuando el navegador confirme que la instalación nativa está disponible y aún no se haya instalado.
+1. **Diagnóstico del incidente en Brave Android (hallazgo raíz):**
+   - **No existe ningún bug en el código de `IPUC Lyrics` ni en `manifest.webmanifest` capaz de desinstalar Brave.** Ninguna PWA ni JavaScript dentro del navegador tiene permisos sobre el `PackageManager` de Android.
+   - El incidente ocurrió por una **diferencia arquitectónica entre Chrome Android y Brave Android**:
+     - **Chrome Android** utiliza el servidor propietario de Google (*WebAPK Minting Server*) para crear un mini-paquete independiente (`org.chromium.webapk.*`). Al tocar *"Desinstalar"* sobre el ícono, Android desinstala solo la PWA.
+     - **Brave Android** no tiene acceso a ese servidor WebAPK; instala las PWA como accesos directos fijados (`Pinned Shortcut` / `WebappActivity`) vinculados al paquete padre `com.brave.browser`. En varios launchers de Android (MIUI/HyperOS, One UI, Motorola, Poco, etc.), tocar *"Desinstalar"* o *"Información de la app → Desinstalar"* sobre ese acceso directo apunta al paquete padre y desinstala **Brave Browser completo**.
+   - **Alcance real desde la aplicación web:** ninguna app web puede forzar a Brave Android a generar un WebAPK independiente, pero **sí podemos proteger al usuario desde la interfaz** detectando **Brave en Android** (`navigator.brave.isBrave()` + User-Agent Android) para mostrar una advertencia preventiva clara antes de invocar la instalación desde nuestro botón `"Instalar"` (recomendando usar Chrome si desea una app independiente o usar *"Quitar de la pantalla principal"* en vez de *"Desinstalar"* si la instala en Brave).
+2. **Reemplazar el ícono y subtítulo del encabezado de la app (`header`):**
+   - Sustituir el ícono genérico de libro (`<BookOpen />` en círculo verde) junto al título **"IPUC Lyrics"** en `src/App.tsx` por el ícono oficial real `/pwa-192x192.png` (con bordes redondeados `rounded-xl`, borde sutil y sombra), manteniendo `<BookOpen />` únicamente en la pestaña *"Cancionero"*.
+   - Cambiar el subtítulo `"Alabanza & Medios Audiovisuales"` por **`"Himnario y Alabanza"`**.
 
 ---
 
 ## 2. Pseudocódigo y Flujo Lógico
 
 ```text
-Paso A — Generación de activos en public/ (Python + Pillow dentro del workspace):
-  imagenFuente = Image.open(rutaImagenUsuario)
-  emblema = recortar cuadrado interior sin bordes blancos ni texto (175, 52, 598, 476)
-  mascaraSuave = rectángulo redondeado con radio ajustado para fundir solo el centro (sin halo blanco)
-  fondoDegradado(W, H) = degradado vertical suave #123f7a -> #0e1c4b
+En src/services/preferencesService.ts:
+  función isAndroidUserAgent(ua: string = navigator.userAgent): boolean
+    retornar /android/i.test(ua)
 
-  función renderSquareIcon(size, innerScale):
-    lienzo = fondoDegradado(size, size)
-    targetInner = round(size * innerScale)
-    pegar emblema redimensionado (LANCZOS) centrado con mascaraSuave
-    retornar lienzo RGB
-
-  guardar renderSquareIcon(512, 0.90) -> public/pwa-512x512.png
-  guardar renderSquareIcon(192, 0.90) -> public/pwa-192x192.png
-  guardar renderSquareIcon(512, 0.72) -> public/pwa-maskable-512x512.png
-  guardar renderSquareIcon(180, 0.90) -> public/apple-touch-icon.png
-  guardar favicon multi-tamaño (16, 32, 48) -> public/favicon.ico
-
-Paso B — Helpers PWA en src/services/preferencesService.ts:
-  interfaz BeforeInstallPromptEvent extends Event:
-    prompt(): Promise<void>
-    userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
-
-  función isAppStandalone(): boolean
-    si matchMedia('(display-mode: standalone)').matches -> retornar true
-    si navigator.standalone === true -> retornar true
+  función detectBraveAndroid(nav = navigator): Promise<boolean>
+    si !isAndroidUserAgent(nav?.userAgent) -> retornar false
+    intentar:
+      si typeof nav?.brave?.isBrave === 'function':
+        retornar Boolean(await nav.brave.isBrave())
+    capturar:
+      retornar false
     retornar false
 
-  función canShowInstallPromptButton(hasPromptEvent, standalone, installed): boolean
-    retornar Boolean(hasPromptEvent && !standalone && !installed)
+En src/App.tsx:
+  1. Reemplazo del logo en <header> (L962-L964):
+     En vez de:
+       <div class="... rounded-full bg-[#1db954] ..."><BookOpen /></div>
+     Renderizar:
+       <img
+         src="/pwa-192x192.png"
+         alt="Logo IPUC Lyrics"
+         className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-white/15 shadow-[0_0_16px_rgba(29,185,84,0.20)] shrink-0"
+       />
 
-Paso C — Integración en src/App.tsx:
-  estado deferredInstallPrompt: BeforeInstallPromptEvent | null = null
-  estado isAppInstalled: boolean = isAppStandalone()
+  2. Detección y aviso preventivo en Brave Android:
+     estado isBraveAndroid: boolean = false
+     estado showBraveInstallWarning: boolean = false
 
-  useEffect al montar:
-    si isAppStandalone() -> return
-    onBeforeInstallPrompt(e):
-      e.preventDefault()
-      setDeferredInstallPrompt(e)
-    onAppInstalled():
-      setDeferredInstallPrompt(null)
-      setIsAppInstalled(true)
+     useEffect al montar:
+       detectBraveAndroid().then(result => setIsBraveAndroid(result))
 
-  función handleInstallApp():
-    si !deferredInstallPrompt -> return
-    await deferredInstallPrompt.prompt()
-    await deferredInstallPrompt.userChoice
-    setDeferredInstallPrompt(null)
+     función triggerNativeInstallPrompt():
+       si !deferredInstallPrompt -> return
+       await deferredInstallPrompt.prompt()
+       await deferredInstallPrompt.userChoice
+       setDeferredInstallPrompt(null)
 
-  En <header> (junto al conmutador Modo Lector / Músico):
-    si canShowInstallPromptButton(deferredInstallPrompt, isAppStandalone(), isAppInstalled):
-      renderizar botón compacto glass-surface con icono <Download /> y texto "Instalar"
+     función handleInstallAppClick():
+       si !deferredInstallPrompt -> return
+       si isBraveAndroid:
+         setShowBraveInstallWarning(true)
+         return
+       await triggerNativeInstallPrompt()
+
+     Modal <ConfirmDialogModal /> (variant="warning"):
+       isOpen={showBraveInstallWarning}
+       title="Aviso de instalación en Brave Android"
+       message="En Brave para Android las apps web se crean como acceso directo vinculado al navegador (no como app independiente como en Chrome). Si luego deseas quitar el ícono, usa 'Quitar de pantalla principal' y NO 'Desinstalar', o podrías desinstalar Brave. Si prefieres una app independiente, instálala desde Google Chrome."
+       confirmLabel="Instalar de todos modos"
+       cancelLabel="Cancelar"
+       onCancel={() => setShowBraveInstallWarning(false)}
+       onConfirm={async () => {
+         setShowBraveInstallWarning(false)
+         await triggerNativeInstallPrompt()
+       }}
 ```
 
 ---
 
 ## 3. Impacto
-- **Nuevos archivos en `public/`:**
-  - `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, `public/apple-touch-icon.png`, `public/favicon.ico`.
-- **Archivos de configuración / raíz:**
-  - `vite.config.ts`: `includeAssets`, `manifest.id`, `manifest.lang`, colores `#0e1012`, e íconos separados (`any` y `maskable`).
-  - `index.html`: enlaces a `/favicon.ico`, `/pwa-192x192.png`, `/apple-touch-icon.png` y `theme-color: #0e1012`.
-- **Código fuente y pruebas:**
-  - `src/services/preferencesService.ts`: tipo `BeforeInstallPromptEvent` y helpers `isAppStandalone` / `canShowInstallPromptButton`.
-  - `src/App.tsx`: captura discreta de `beforeinstallprompt` / `appinstalled` y botón pill `Instalar` en el header.
-  - `tests/stabilization.test.ts`: pruebas de validación de existencia y dimensiones válidas en `manifest`/archivos generados y de lógica `isAppStandalone` / `canShowInstallPromptButton`.
+- **`src/services/preferencesService.ts`**: agrega helpers puros `isAndroidUserAgent` y `detectBraveAndroid`.
+- **`src/App.tsx`**:
+  - Reemplaza el ícono del encabezado por `<img src="/pwa-192x192.png" ... />`.
+  - Detecta Brave Android al montar, intercepta el clic en `"Instalar"` mostrando `<ConfirmDialogModal variant="warning" />` antes de lanzar `deferredInstallPrompt.prompt()` (e integra `showBraveInstallWarning` en `overlaySnapshotRef` / `anySubOverlayOpen` para que el botón **Atrás** también cierre el aviso).
+- **`tests/stabilization.test.ts`**: agrega pruebas en `[V7-PWAInstall]` verificando `isAndroidUserAgent` y `detectBraveAndroid` (Brave Android = `true`, Chrome Android = `false`, Brave Desktop = `false`).
 
 ---
 
@@ -99,9 +89,8 @@ Paso C — Integración en src/App.tsx:
 
 | Archivo | Símbolo / Sección | Referencia exacta de líneas | Cambio a realizar |
 | :--- | :--- | :--- | :--- |
-| `public/*` | Activos estáticos PWA | Directorio nuevo en raíz | Generar `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, `apple-touch-icon.png` y `favicon.ico` desde la imagen subida. |
-| `vite.config.ts` | Configuración `VitePWA({ ... })` | Líneas `19-47` | Actualizar `includeAssets`, añadir `id: '/'`, `lang: 'es'`, colores `#0e1012` y separar íconos `any` y `maskable`. |
-| `index.html` | `<head>` y `<body>` | Líneas `5-15` | Reemplazar `/vite.svg` por `/favicon.ico`, `/pwa-192x192.png`, añadir `/apple-touch-icon.png`, `theme-color: #0e1012` y fondo `#0e1012`. |
-| `src/services/preferencesService.ts` | Helpers PWA | Final del archivo (`L330+`) | Exportar `BeforeInstallPromptEvent`, `isAppStandalone` y `canShowInstallPromptButton`. |
-| `src/App.tsx` | Estado PWA, `useEffect` y `<header>` | `L4-L35`, `L155-L165`, `L535+`, `L980-L1000` | Capturar `beforeinstallprompt` y `appinstalled`, y mostrar píldora discreta `"Instalar"` solo cuando corresponda. |
-| `tests/stabilization.test.ts` | Nuevo caso `[V7-PWAInstall]` | Final del archivo (`L1345+`) | Verificar `isAppStandalone`, `canShowInstallPromptButton` y presencia de los íconos declarados en `public/`. |
+| `src/services/preferencesService.ts` | Helpers de detección PWA | Final del archivo (`L361+`) | Exportar `isAndroidUserAgent` y `detectBraveAndroid`. |
+| `src/App.tsx` | Estados, refs de overlays y `handleInstallAppClick` | `L155-L210`, `L430-L535`, `L595-L640` | Añadir `isBraveAndroid` y `showBraveInstallWarning`, detectar Brave Android en `useEffect`, dividir `triggerNativeInstallPrompt` y abrir el aviso antes de instalar en Brave Android. |
+| `src/App.tsx` | Logo y subtítulo en `<header>` | `L961-L973` | Sustituir el `<div ...><BookOpen /></div>` por `<img src="/pwa-192x192.png" alt="Logo IPUC Lyrics" ... />` y cambiar `"Alabanza & Medios Audiovisuales"` por `"Himnario y Alabanza"`. |
+| `src/App.tsx` | Modal de aviso Brave Android | Al final junto a `ConfirmDialogModal` (`L1540+`) | Renderizar `<ConfirmDialogModal isOpen={showBraveInstallWarning} variant="warning" ... />`. |
+| `tests/stabilization.test.ts` | Caso `[V7-PWAInstall]` | `L1343-L1365` | Probar `isAndroidUserAgent` y `detectBraveAndroid` en escenarios Android/Desktop y Chrome/Brave. |

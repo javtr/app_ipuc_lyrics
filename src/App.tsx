@@ -25,6 +25,7 @@ import {
   AppOverlayKey,
   BeforeInstallPromptEvent,
   canShowInstallPromptButton,
+  detectBraveAndroid,
   exitAppFullscreen,
   hasBrowserUserActivation,
   isAppStandalone,
@@ -164,6 +165,8 @@ export function App() {
   });
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => isAppStandalone());
+  const [isBraveAndroid, setIsBraveAndroid] = useState<boolean>(false);
+  const [showBraveInstallWarning, setShowBraveInstallWarning] = useState<boolean>(false);
 
   const activeSedeRef = useRef(activeSedeId);
   activeSedeRef.current = activeSedeId;
@@ -193,6 +196,7 @@ export function App() {
   const overlaySnapshotRef = useRef({
     showExitConfirm,
     favoriteConfirmSong,
+    showBraveInstallWarning,
     isEditorOpen,
     isProjectionMode,
     correctionSong,
@@ -203,6 +207,7 @@ export function App() {
   overlaySnapshotRef.current = {
     showExitConfirm,
     favoriteConfirmSong,
+    showBraveInstallWarning,
     isEditorOpen,
     isProjectionMode,
     correctionSong,
@@ -446,19 +451,21 @@ export function App() {
       const ov = overlaySnapshotRef.current;
       const openOverlay: AppOverlayKey | null = ov.favoriteConfirmSong
         ? 'favoriteConfirmSong'
-        : ov.isEditorOpen
-          ? 'isEditorOpen'
-          : ov.isProjectionMode
-            ? 'isProjectionMode'
-            : ov.correctionSong
-              ? 'correctionSong'
-              : ov.isSedeSelectorOpen
-                ? 'isSedeSelectorOpen'
-                : ov.isAuthModalOpen
-                  ? 'isAuthModalOpen'
-                  : ov.isBackupModalOpen
-                    ? 'isBackupModalOpen'
-                    : null;
+        : ov.showBraveInstallWarning
+          ? 'showBraveInstallWarning'
+          : ov.isEditorOpen
+            ? 'isEditorOpen'
+            : ov.isProjectionMode
+              ? 'isProjectionMode'
+              : ov.correctionSong
+                ? 'correctionSong'
+                : ov.isSedeSelectorOpen
+                  ? 'isSedeSelectorOpen'
+                  : ov.isAuthModalOpen
+                    ? 'isAuthModalOpen'
+                    : ov.isBackupModalOpen
+                      ? 'isBackupModalOpen'
+                      : null;
 
       const resolution = resolvePopStateNavigation({
         ignoreNextPopstate: ignoreNextPopstateRef.current,
@@ -478,6 +485,7 @@ export function App() {
         case 'close_overlay': {
           const closeOverlayMap: Record<AppOverlayKey, () => void> = {
             favoriteConfirmSong: () => setFavoriteConfirmSong(null),
+            showBraveInstallWarning: () => setShowBraveInstallWarning(false),
             isEditorOpen: () => setIsEditorOpen(false),
             isProjectionMode: closeProjectionMode,
             correctionSong: () => setCorrectionSong(null),
@@ -531,6 +539,7 @@ export function App() {
   // Empujar o limpiar entrada temporal de historial cuando se abre/cierra un modal o proyección
   const anySubOverlayOpen = Boolean(
     favoriteConfirmSong ||
+      showBraveInstallWarning ||
       isEditorOpen ||
       isProjectionMode ||
       correctionSong ||
@@ -608,6 +617,13 @@ export function App() {
   useEffect(() => {
     if (typeof window === 'undefined' || isAppStandalone()) return;
 
+    let cancelled = false;
+    detectBraveAndroid()
+      .then(detected => {
+        if (!cancelled) setIsBraveAndroid(detected);
+      })
+      .catch(() => {});
+
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredInstallPrompt(event as BeforeInstallPromptEvent);
@@ -621,12 +637,13 @@ export function App() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
     return () => {
+      cancelled = true;
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
-  const handleInstallAppClick = async () => {
+  const triggerNativeInstallPrompt = async () => {
     if (!deferredInstallPrompt) return;
     try {
       await deferredInstallPrompt.prompt();
@@ -636,6 +653,15 @@ export function App() {
     } finally {
       setDeferredInstallPrompt(null);
     }
+  };
+
+  const handleInstallAppClick = async () => {
+    if (!deferredInstallPrompt) return;
+    if (isBraveAndroid) {
+      setShowBraveInstallWarning(true);
+      return;
+    }
+    await triggerNativeInstallPrompt();
   };
 
   const showInstallButton = canShowInstallPromptButton(
@@ -959,15 +985,17 @@ export function App() {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo y Nombre */}
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1db954] flex items-center justify-center shadow-[0_0_16px_rgba(29,185,84,0.28)] shrink-0">
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-[#0e1012]" strokeWidth={2.4} />
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo IPUC Lyrics"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-white/15 shadow-[0_0_16px_rgba(29,185,84,0.20)] shrink-0"
+            />
             <div>
               <span className="font-extrabold text-sm sm:text-lg text-white tracking-tight flex items-center gap-1.5">
                 IPUC Lyrics
               </span>
               <span className="hidden sm:block text-[10px] text-[#b3b3b3] font-medium">
-                Alabanza & Medios Audiovisuales
+                Himnario y Alabanza
               </span>
             </div>
           </div>
@@ -1543,6 +1571,21 @@ export function App() {
           } finally {
             setIsSavingFavorite(false);
           }
+        }}
+      />
+
+      {/* Aviso preventivo para instalación PWA en Brave para Android */}
+      <ConfirmDialogModal
+        isOpen={showBraveInstallWarning}
+        title="Aviso de instalación en Brave Android"
+        message="En Brave para Android las apps web se crean como acceso directo vinculado al navegador (no como app independiente como en Chrome). Si luego deseas quitar el ícono, usa 'Quitar de pantalla principal' y NO 'Desinstalar', o podrías desinstalar Brave. Si prefieres una app independiente, instálala desde Google Chrome."
+        confirmLabel="Instalar de todos modos"
+        cancelLabel="Cancelar"
+        variant="warning"
+        onCancel={() => setShowBraveInstallWarning(false)}
+        onConfirm={async () => {
+          setShowBraveInstallWarning(false);
+          await triggerNativeInstallPrompt();
         }}
       />
 

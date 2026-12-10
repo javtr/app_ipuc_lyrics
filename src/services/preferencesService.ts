@@ -145,6 +145,7 @@ export function saveNavState(state: PersistedNavState): void {
 
 export type AppOverlayKey =
   | 'favoriteConfirmSong'
+  | 'showBraveInstallWarning'
   | 'isEditorOpen'
   | 'isProjectionMode'
   | 'correctionSong'
@@ -362,4 +363,45 @@ export function canShowInstallPromptButton(
   alreadyInstalled: boolean
 ): boolean {
   return Boolean(hasPromptEvent && !standalone && !alreadyInstalled);
+}
+
+export interface NavigatorWithBrave {
+  userAgent?: string;
+  brave?: {
+    isBrave?: () => Promise<boolean> | boolean;
+  };
+}
+
+/**
+ * Determina si el User-Agent corresponde a un dispositivo Android.
+ */
+export function isAndroidUserAgent(userAgent?: string): boolean {
+  const ua =
+    userAgent !== undefined
+      ? userAgent
+      : typeof navigator !== 'undefined'
+        ? navigator.userAgent
+        : '';
+  return /android/i.test(ua);
+}
+
+/**
+ * Detecta Brave en Android para prevenir la confusión de desinstalación de accesos directos.
+ */
+export async function detectBraveAndroid(
+  nav: NavigatorWithBrave | undefined = typeof navigator !== 'undefined'
+    ? (navigator as unknown as NavigatorWithBrave)
+    : undefined
+): Promise<boolean> {
+  if (!nav || !isAndroidUserAgent(nav.userAgent || '')) {
+    return false;
+  }
+  try {
+    if (typeof nav.brave?.isBrave === 'function') {
+      return Boolean(await nav.brave.isBrave());
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
