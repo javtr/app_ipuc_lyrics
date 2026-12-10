@@ -983,8 +983,18 @@ export function App() {
       {/* Barra de Navegación Superior (Desplazable para maximizar área móvil) */}
       <header className="relative z-40 bg-[#0e1012]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Logo y Nombre */}
-          <div className="flex items-center gap-2.5">
+          {/* Logo y Nombre (botón Home hacia el Cancionero) */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('catalog');
+              setSetlistNavContext(null);
+              setMobileView('list');
+            }}
+            title="Ir al Cancionero"
+            aria-label="Ir al Cancionero"
+            className="flex items-center gap-2.5 text-left rounded-xl cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1db954]/60"
+          >
             <img
               src="/pwa-192x192.png"
               alt="Logo IPUC Lyrics"
@@ -998,7 +1008,7 @@ export function App() {
                 Himnario y Alabanza
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Navegación por pestañas (Desktop) y selector de sede */}
           <div className="flex items-center gap-2 sm:gap-4">
