@@ -28,5 +28,138 @@
     "sedeId": "sede-palestina",
     "updatedAt": "2026-11-13T22:19:17.587Z",
     "syncSource": "remote"
+  },
+  {
+    "id": "santo-por-siempre",
+    "title": "Santo por siempre",
+    "originalKey": "G",
+    "timeSignature": "4/4",
+    "sections": [
+      {
+        "id": "sec_1_verse",
+        "type": "verse",
+        "label": "Verso",
+        "lines": [
+          "Mil generaciones",
+          "Se postran adorarle",
+          "Le cantan al cordero",
+          "Que venció",
+          "Los que nos precedieron",
+          "Y los que en Él creerán",
+          "Le cantarán a aquel",
+          "Que ya venció"
+        ]
+      },
+      {
+        "id": "sec_2_verse",
+        "type": "verse",
+        "label": "Verso",
+        "lines": [
+          "Tu nombre, es más alto",
+          "Tu nombre, es más grande",
+          "Tu nombre, sobre todo es",
+          "Sean tronos, dominios",
+          "Poderes, potestades",
+          "Tu nombre, sobre todo es"
+        ]
+      },
+      {
+        "id": "sec_3_chorus",
+        "type": "chorus",
+        "label": "Coro",
+        "lines": [
+          "Claman ángeles",
+          "Santo",
+          "Clama la creación",
+          "Santo",
+          "Exaltado Dios",
+          "Santo",
+          "Santo por siempre"
+        ]
+      },
+      {
+        "id": "sec_4_verse",
+        "type": "verse",
+        "label": "Verso",
+        "lines": [
+          "Si te ha perdonado",
+          "Y tienes salvación",
+          "Cántale al cordero",
+          "Que venció",
+          "Si te ha libertado",
+          "Su nombre ha puesto en ti",
+          "Cántale al cordero",
+          "Que venció",
+          "Cantaremos siempre \"amén\""
+        ]
+      },
+      {
+        "id": "sec_5_chorus",
+        "type": "chorus",
+        "label": "Coro",
+        "lines": [
+          "Claman ángeles",
+          "Santo",
+          "Clama la creación",
+          "Santo",
+          "Exaltado Dios",
+          "Santo",
+          "Santo por siempre",
+          "Canta el pueblo al Rey",
+          "Santo",
+          "Soberano es Él",
+          "Santo",
+          "Y por siempre es",
+          "Santo",
+          "Santo por siempre"
+        ]
+      },
+      {
+        "id": "sec_6_verse",
+        "type": "verse",
+        "label": "Verso",
+        "lines": [
+          "Tu nombre, es más alto",
+          "Tu nombre, es más grande",
+          "Tu nombre, sobre todo es",
+          "Sean tronos, dominios",
+          "Poderes, potestades",
+          "Tu nombre, sobre todo es",
+          "Tu nombre, es más alto",
+          "Tu nombre, es más grande",
+          "Tu nombre, sobre todo es",
+          "Sean tronos, dominios",
+          "Poderes, potestades",
+          "Tu nombre, sobre todo es"
+        ]
+      },
+      {
+        "id": "sec_7_chorus",
+        "type": "chorus",
+        "label": "Coro",
+        "lines": [
+          "Claman ángeles",
+          "Santo",
+          "Clama la creación",
+          "Santo",
+          "Exaltado Dios",
+          "Santo",
+          "Santo por siempre",
+          "Canta el pueblo al Rey",
+          "Santo",
+          "Soberano es Él",
+          "Santo",
+          "Y por siempre es",
+          "Santo",
+          "Santo por siempre",
+          "Y por siempre es",
+          "Santo",
+          "Santo por siempre"
+        ]
+      }
+    ],
+    "sedeId": "sede-palestina",
+    "updatedAt": "2026-12-11T01:00:09.856Z",
+    "syncSource": "remote"
   }
 ]
