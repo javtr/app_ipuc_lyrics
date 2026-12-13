@@ -352,7 +352,11 @@ export async function syncGeneralCatalog(options?: { force?: boolean }): Promise
     }
 
     const validSongs = catalogRes.data.filter(isValidBaseSong);
-    const updatedSongs = await mergeRemoteRecords(db.songs, validSongs);
+    const updatedSongs = await mergeRemoteRecords(
+      db.songs,
+      validSongs,
+      local => !local.sedeId || local.sedeId === 'general'
+    );
 
     writeStorage(STORAGE_KEYS.lastSync, new Date().toISOString());
 
