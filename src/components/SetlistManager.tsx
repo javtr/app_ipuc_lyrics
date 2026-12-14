@@ -41,6 +41,7 @@ import { shareOrCopySetlistImage } from '../services/setlistImageService';
 import { db } from '../db';
 import { ConfirmDialogModal } from './ConfirmDialogModal';
 import { CatalogAlphabetBar } from './CatalogAlphabetBar';
+import { SongSearchPreview } from './SongSearchPreview';
 
 export interface SetlistSelectionContext {
   setlistId: string;
@@ -927,9 +928,12 @@ export const SetlistManager = React.memo<SetlistManagerProps>(({
                               )}
                             </div>
                           </div>
-                          <p className="text-[11px] text-[#b3b3b3] truncate mt-0.5">
-                            {openingLine || song.artist || 'Sin vista previa'}
-                          </p>
+                          <SongSearchPreview
+                            sections={resolvedItem.sections}
+                            query={deferredSongSearchQuery}
+                            fallbackText={openingLine || song.artist || 'Sin vista previa'}
+                            className="text-[11px] text-[#b3b3b3] truncate mt-0.5"
+                          />
                         </div>
 
                         <button

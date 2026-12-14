@@ -348,6 +348,149 @@ export function filterIndexedCatalog(
   return [...titleMatches, ...lyricsMatches];
 }
 
+const MIN_SNIPPET_QUERY_LENGTH = 2;
+const SNIPPET_LEADING_CONTEXT_MAX = 24;
+const SNIPPET_LEADING_CONTEXT_KEEP = 16;
+const SNIPPET_TRAILING_CONTEXT_MAX = 90;
+
+export interface SearchPreviewSnippet {
+  before: string;
+  match: string;
+  after: string;
+  isLyricsMatch: boolean;
+}
+
+function findNormalizedMatchRange(
+  cleanText: string,
+  normQuery: string
+): { start: number; end: number } | null {
+  const normChars: string[] = [];
+  const indexMap: number[] = [];
+
+  for (let i = 0; i < cleanText.length; i++) {
+    const normSegment = cleanText[i]
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    for (let k = 0; k < normSegment.length; k++) {
+      normChars.push(normSegment[k]);
+      indexMap.push(i);
+    }
+  }
+
+  const normString = normChars.join('');
+  const matchPos = normString.indexOf(normQuery);
+  if (matchPos === -1) {
+    return null;
+  }
+
+  const start = indexMap[matchPos];
+  let end = indexMap[matchPos + normQuery.length - 1] + 1;
+
+  while (end < cleanText.length && /[\u0300-\u036f]/.test(cleanText[end])) {
+    end++;
+  }
+
+  return { start, end };
+}
+
+function buildCroppedSnippet(
+  sourceText: string,
+  start: number,
+  end: number,
+  maxTrailing: number | null
+): SearchPreviewSnippet {
+  let sliceStart = 0;
+  let prefixEllipsis = '';
+
+  if (start > SNIPPET_LEADING_CONTEXT_MAX) {
+    const rawStart = Math.max(0, start - SNIPPET_LEADING_CONTEXT_KEEP);
+    const spaceAfter = sourceText.indexOf(' ', rawStart);
+    if (spaceAfter !== -1 && spaceAfter < start) {
+      sliceStart = spaceAfter + 1;
+    } else {
+      sliceStart = rawStart;
+    }
+    if (sliceStart > 0) {
+      prefixEllipsis = '…';
+    }
+  }
+
+  let sliceEnd = sourceText.length;
+  let suffixEllipsis = '';
+
+  if (maxTrailing !== null && sourceText.length - end > maxTrailing) {
+    const rawEnd = end + maxTrailing;
+    const spaceBefore = sourceText.lastIndexOf(' ', rawEnd);
+    sliceEnd = spaceBefore > end ? spaceBefore : rawEnd;
+    suffixEllipsis = '…';
+  }
+
+  return {
+    before: prefixEllipsis + sourceText.slice(sliceStart, start),
+    match: sourceText.slice(start, end),
+    after: sourceText.slice(end, sliceEnd) + suffixEllipsis,
+    isLyricsMatch: true
+  };
+}
+
+/**
+ * Extrae el fragmento de letra donde coincide una búsqueda (sin acordes y respetando tildes originales),
+ * recortando el inicio cuando es necesario para que el tramo coincidente sea visible en móvil.
+ */
+export function getSearchPreviewSnippet(
+  sections: SongSection[],
+  query: string,
+  fallbackText: string
+): SearchPreviewSnippet {
+  const normQuery = normalizeSearchText(query).replace(/\s+/g, ' ');
+  if (normQuery.length < MIN_SNIPPET_QUERY_LENGTH) {
+    return {
+      before: fallbackText,
+      match: '',
+      after: '',
+      isLyricsMatch: false
+    };
+  }
+
+  const cleanLines: string[] = [];
+
+  for (const section of sections) {
+    for (const rawLine of section.lines) {
+      const cleaned = rawLine.includes('[')
+        ? stripChordsFromLine(rawLine)
+        : rawLine.replace(/\s+/g, ' ').trim();
+      if (cleaned.length === 0) continue;
+
+      cleanLines.push(cleaned);
+      const range = findNormalizedMatchRange(cleaned, normQuery);
+      if (range) {
+        return buildCroppedSnippet(cleaned, range.start, range.end, null);
+      }
+    }
+  }
+
+  if (cleanLines.length > 1) {
+    const joinedLyrics = cleanLines.join(' ');
+    const range = findNormalizedMatchRange(joinedLyrics, normQuery);
+    if (range) {
+      return buildCroppedSnippet(
+        joinedLyrics,
+        range.start,
+        range.end,
+        SNIPPET_TRAILING_CONTEXT_MAX
+      );
+    }
+  }
+
+  return {
+    before: fallbackText,
+    match: '',
+    after: '',
+    isLyricsMatch: false
+  };
+}
+
 /**
  * Pagina el catálogo filtrado a bloques de tamaño fijo (por defecto 30 canciones).
  */

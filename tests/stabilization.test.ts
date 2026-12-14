@@ -18,6 +18,7 @@ import {
   filterIndexedCatalog,
   findAdjacentSongIndexInSetlist,
   generateUniqueSongSlug,
+  getSearchPreviewSnippet,
   getSongInitialLetter,
   getSongOpeningLine,
   groupEntriesAlphabetically,
@@ -47,6 +48,7 @@ import { CorrectionModal } from '../src/components/CorrectionModal';
 import { MobileBottomNav } from '../src/components/MobileBottomNav';
 import { ConfirmDialogModal } from '../src/components/ConfirmDialogModal';
 import { IosInstallGuideModal } from '../src/components/IosInstallGuideModal';
+import { SongSearchPreview } from '../src/components/SongSearchPreview';
 import { SedeSelector } from '../src/components/SedeSelector';
 import { SongEditorModal } from '../src/components/SongEditorModal';
 import { canSessionEditSede } from '../src/services/cloudApiService';
@@ -1445,5 +1447,79 @@ describe('Estabilización y Regresión: Validación + Nuevos Hallazgos + Correcc
     );
     expect(chromeGuideHtml).toContain('arriba a la derecha');
     expect(chromeGuideHtml).toContain('Chrome iOS');
+  });
+
+  it('[SEARCH-SNIPPET] getSearchPreviewSnippet y SongSearchPreview muestran la frase coincidente con resaltado sutil', () => {
+    const sections = [
+      {
+        id: 'sec-v1',
+        type: 'verse' as const,
+        label: 'Verso 1',
+        lines: ['[G]Primera línea de apertura', '[C]Segunda línea sin coincidencia']
+      },
+      {
+        id: 'sec-c1',
+        type: 'chorus' as const,
+        label: 'Coro',
+        lines: [
+          'Porque grande es tu [D]fidelidad Señor',
+          'En todo tiempo y en todo lugar nos sostendrá tu Espíritu Santo hoy'
+        ]
+      }
+    ];
+
+    // 1. Sin búsqueda o consulta menor a 2 caracteres -> conserva primera frase sin resaltado
+    expect(getSearchPreviewSnippet(sections, '', 'Primera línea de apertura')).toEqual({
+      before: 'Primera línea de apertura',
+      match: '',
+      after: '',
+      isLyricsMatch: false
+    });
+    expect(getSearchPreviewSnippet(sections, 'f', 'Primera línea de apertura')).toEqual({
+      before: 'Primera línea de apertura',
+      match: '',
+      after: '',
+      isLyricsMatch: false
+    });
+
+    // 2. Búsqueda con tildes/mayúsculas diferentes y acordes ChordPro intercalados
+    const accentMatch = getSearchPreviewSnippet(sections, 'fidelidad senor', 'Primera línea de apertura');
+    expect(accentMatch.isLyricsMatch).toBe(true);
+    expect(accentMatch.before).toBe('Porque grande es tu ');
+    expect(accentMatch.match).toBe('fidelidad Señor');
+    expect(accentMatch.after).toBe('');
+
+    // 3. Línea larga con coincidencia lejana -> recorta inicio con elipsis para visibilidad en móvil
+    const longLineMatch = getSearchPreviewSnippet(sections, 'espiritu santo', 'Primera línea de apertura');
+    expect(longLineMatch.isLyricsMatch).toBe(true);
+    expect(longLineMatch.before.startsWith('…')).toBe(true);
+    expect(longLineMatch.match).toBe('Espíritu Santo');
+    expect(longLineMatch.after).toBe(' hoy');
+
+    // 4. Frase que cruza salto de línea entre dos renglones consecutivos
+    const crossLineMatch = getSearchPreviewSnippet(sections, 'senor en todo', 'Primera línea de apertura');
+    expect(crossLineMatch.isLyricsMatch).toBe(true);
+    expect(crossLineMatch.match).toBe('Señor En todo');
+
+    // 5. Coincidencia exclusiva en el título (no está en letra) -> mantiene fallback original
+    const titleOnlyFallback = getSearchPreviewSnippet(sections, 'titulo inexistente', 'Primera línea de apertura');
+    expect(titleOnlyFallback).toEqual({
+      before: 'Primera línea de apertura',
+      match: '',
+      after: '',
+      isLyricsMatch: false
+    });
+
+    // 6. Componente SongSearchPreview renderiza tramo resaltado sutilmente
+    const previewHtml = renderToStaticMarkup(
+      React.createElement(SongSearchPreview, {
+        sections,
+        query: 'espiritu santo',
+        fallbackText: 'Primera línea de apertura',
+        className: 'text-xs text-[#b3b3b3] truncate mt-0.5'
+      })
+    );
+    expect(previewHtml).toContain('text-neutral-100 font-medium bg-[#1db954]/15');
+    expect(previewHtml).toContain('Espíritu Santo');
   });
 });

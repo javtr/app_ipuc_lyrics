@@ -68,6 +68,7 @@ import { ProjectionView } from './components/ProjectionView';
 import { SetlistManager, SetlistSelectionContext } from './components/SetlistManager';
 import { SetlistNavProps } from './components/SetlistNavControls';
 import { CatalogAlphabetBar } from './components/CatalogAlphabetBar';
+import { SongSearchPreview } from './components/SongSearchPreview';
 import { CorrectionModal } from './components/CorrectionModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { SongEditorModal } from './components/SongEditorModal';
@@ -1231,9 +1232,12 @@ export function App() {
                                 />
                               )}
                             </div>
-                            <p className="text-xs text-[#b3b3b3] truncate mt-0.5">
-                              {openingLine || 'Sin letra registrada'}
-                            </p>
+                            <SongSearchPreview
+                              sections={resolvedItem.sections}
+                              query={deferredSearchQuery}
+                              fallbackText={openingLine || 'Sin letra registrada'}
+                              className="text-xs text-[#b3b3b3] truncate mt-0.5"
+                            />
                           </div>
 
                           {(isMusicianMode || showSedeBadge) && (
